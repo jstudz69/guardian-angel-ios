@@ -1,0 +1,44 @@
+# Xcode
+build/
+DerivedData/
+*.xcuserdata
+*.xcuserstate
+*.xccheckout
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+timeline.xctimeline
+playground.xcworkspace
+
+# CocoaPods / SPM
+Pods/
+Carthage/Build/
+.build/
+.swiftpm/
+Package.resolved
+
+# Secrets
+.env
+.env.*
+*.pem
+*.p8
+*.p12
+*.mobileprovision
+Secrets.plist
+Config.local.xcconfig
+
+# OS / editor
+.DS_Store
+*.swp
+*~
+.idea/
+.vscode/
+*.orig
+
+# Fastlane
+fastlane/report.xml
+fastlane/Preview.html
+fastlane/screenshots/**/*.png
+fastlane/test_output

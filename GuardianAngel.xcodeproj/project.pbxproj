@@ -1,0 +1,511 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		006881F40B4BBFBDC431B1ED /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 106AEA0E91C8BF47B9F9E5C0 /* RootView.swift */; };
+		0D2F93115C96D8E67B6B4B7F /* AppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = C661AE89A6802A98F2AAFBB8 /* AppConfig.swift */; };
+		149BAE7E180C2AA8671691FE /* FoodView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 652DEF1EF18445C8502EDF7F /* FoodView.swift */; };
+		21B07C570AD36BA153A4C038 /* CalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D9A95445F88408165CC39AF /* CalendarView.swift */; };
+		35938F4F8A27D903FBE33B8C /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61C6DAD673B3557FDBBEA16E /* MainTabView.swift */; };
+		410C5C23B9E7E03B3950B9C2 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD54CF45EBCA9468A8ACF863 /* APIClient.swift */; };
+		42A1413A36AE7CF32FE8EE84 /* NightChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 150CFA00F76A3028F3AA33D1 /* NightChrome.swift */; };
+		5EBE87A87CEFDC8F43C58FDC /* JournalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A948B61A37B3F3CF2B31447E /* JournalView.swift */; };
+		6185BEEAE4F958E265FC9BA0 /* FinanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9915B44508A979520D2B0F34 /* FinanceView.swift */; };
+		62937DCDF38821F7E1CE7847 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A07704C80DBCFB4DF54048AA /* Theme.swift */; };
+		646AA3582DC4B723E33C3898 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3395D9A1FFC7685462A896CD /* LoginView.swift */; };
+		69B681B3FE728CC598669CC9 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46470C9DACFD89187325443E /* HomeView.swift */; };
+		8200996BCF4DA1D6341CA44A /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E319D36DD8A9E2BB01AD15C /* SessionStore.swift */; };
+		A17A6E31011C344742C6EFCB /* HabitsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2F77B899DC6C994B1614C82 /* HabitsView.swift */; };
+		BA96F8E1AD760EAF7867DC56 /* GuardianAngelApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAF434B47941CA7943D1E9EF /* GuardianAngelApp.swift */; };
+		BABB75E4F6506139A40067FE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BF11EC36A2C7F5B6F0B4B919 /* Assets.xcassets */; };
+		D3CB8EDB123DFEE28DF7A9B6 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88DA7B60133F1CC2C835FF27 /* ProfileView.swift */; };
+		DFD747E7C675824AD4912C0D /* PlaceholderScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A951FB6DF7C7263E878FD6 /* PlaceholderScreen.swift */; };
+		EF57064D71E0745EEE96A3A3 /* AppTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C33F5C5590DE2AFAEBF99D /* AppTab.swift */; };
+		F2B5B8509217A132B558C863 /* HealthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58E2E84E5315CE96CC049072 /* HealthView.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		106AEA0E91C8BF47B9F9E5C0 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		150CFA00F76A3028F3AA33D1 /* NightChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightChrome.swift; sourceTree = "<group>"; };
+		3395D9A1FFC7685462A896CD /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		436A314A0092CA8EB9720AA4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		46470C9DACFD89187325443E /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		58E2E84E5315CE96CC049072 /* HealthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthView.swift; sourceTree = "<group>"; };
+		5D9A95445F88408165CC39AF /* CalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarView.swift; sourceTree = "<group>"; };
+		61C6DAD673B3557FDBBEA16E /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
+		652DEF1EF18445C8502EDF7F /* FoodView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodView.swift; sourceTree = "<group>"; };
+		7E319D36DD8A9E2BB01AD15C /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
+		87018A991C568444D7EF68CA /* GuardianAngel.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = GuardianAngel.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		88DA7B60133F1CC2C835FF27 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
+		96A951FB6DF7C7263E878FD6 /* PlaceholderScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderScreen.swift; sourceTree = "<group>"; };
+		9915B44508A979520D2B0F34 /* FinanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinanceView.swift; sourceTree = "<group>"; };
+		A07704C80DBCFB4DF54048AA /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		A2F77B899DC6C994B1614C82 /* HabitsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HabitsView.swift; sourceTree = "<group>"; };
+		A948B61A37B3F3CF2B31447E /* JournalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalView.swift; sourceTree = "<group>"; };
+		BF11EC36A2C7F5B6F0B4B919 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		C1C33F5C5590DE2AFAEBF99D /* AppTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTab.swift; sourceTree = "<group>"; };
+		C661AE89A6802A98F2AAFBB8 /* AppConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfig.swift; sourceTree = "<group>"; };
+		EAF434B47941CA7943D1E9EF /* GuardianAngelApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuardianAngelApp.swift; sourceTree = "<group>"; };
+		FD54CF45EBCA9468A8ACF863 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		0A16BEF842FFDC65B2992CE3 /* Profile */ = {
+			isa = PBXGroup;
+			children = (
+				88DA7B60133F1CC2C835FF27 /* ProfileView.swift */,
+			);
+			path = Profile;
+			sourceTree = "<group>";
+		};
+		138EC68FAFDBD24F74FCC36C /* Home */ = {
+			isa = PBXGroup;
+			children = (
+				46470C9DACFD89187325443E /* HomeView.swift */,
+			);
+			path = Home;
+			sourceTree = "<group>";
+		};
+		26C5906539A6A9C0E11B6BFD /* Auth */ = {
+			isa = PBXGroup;
+			children = (
+				3395D9A1FFC7685462A896CD /* LoginView.swift */,
+			);
+			path = Auth;
+			sourceTree = "<group>";
+		};
+		372812283C8FA393B568C8AE /* Navigation */ = {
+			isa = PBXGroup;
+			children = (
+				C1C33F5C5590DE2AFAEBF99D /* AppTab.swift */,
+				61C6DAD673B3557FDBBEA16E /* MainTabView.swift */,
+				150CFA00F76A3028F3AA33D1 /* NightChrome.swift */,
+				96A951FB6DF7C7263E878FD6 /* PlaceholderScreen.swift */,
+			);
+			path = Navigation;
+			sourceTree = "<group>";
+		};
+		4B7254A4B74399645D8D8AB4 /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				26C5906539A6A9C0E11B6BFD /* Auth */,
+				C1835FC69AEEFDB327CC9387 /* Calendar */,
+				F50BF6B2BD087EAD02E5583C /* Finance */,
+				8810EC1BD3536F909864271D /* Food */,
+				C4E29C3EBF94E148760DC3EF /* Habits */,
+				91512322FC7E0A48D3819FE7 /* Health */,
+				138EC68FAFDBD24F74FCC36C /* Home */,
+				C7B244DF7828E59F8449FCB5 /* Journal */,
+				0A16BEF842FFDC65B2992CE3 /* Profile */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		5C3E0E5AFDB16E3397A6B93A /* Theme */ = {
+			isa = PBXGroup;
+			children = (
+				A07704C80DBCFB4DF54048AA /* Theme.swift */,
+			);
+			path = Theme;
+			sourceTree = "<group>";
+		};
+		60149E24D6DF69E1DA3C5FDB /* GuardianAngel */ = {
+			isa = PBXGroup;
+			children = (
+				E017E8F808825551849D14BD /* App */,
+				4B7254A4B74399645D8D8AB4 /* Features */,
+				372812283C8FA393B568C8AE /* Navigation */,
+				E50189F786302DC28343A3CA /* Networking */,
+				8023B5E648E78278078EB9CA /* Resources */,
+				5C3E0E5AFDB16E3397A6B93A /* Theme */,
+			);
+			path = GuardianAngel;
+			sourceTree = "<group>";
+		};
+		64CA28CD5F4FE27D04AEDF62 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				87018A991C568444D7EF68CA /* GuardianAngel.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		8023B5E648E78278078EB9CA /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				BF11EC36A2C7F5B6F0B4B919 /* Assets.xcassets */,
+				436A314A0092CA8EB9720AA4 /* Info.plist */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		8810EC1BD3536F909864271D /* Food */ = {
+			isa = PBXGroup;
+			children = (
+				652DEF1EF18445C8502EDF7F /* FoodView.swift */,
+			);
+			path = Food;
+			sourceTree = "<group>";
+		};
+		91512322FC7E0A48D3819FE7 /* Health */ = {
+			isa = PBXGroup;
+			children = (
+				58E2E84E5315CE96CC049072 /* HealthView.swift */,
+			);
+			path = Health;
+			sourceTree = "<group>";
+		};
+		C1835FC69AEEFDB327CC9387 /* Calendar */ = {
+			isa = PBXGroup;
+			children = (
+				5D9A95445F88408165CC39AF /* CalendarView.swift */,
+			);
+			path = Calendar;
+			sourceTree = "<group>";
+		};
+		C4E29C3EBF94E148760DC3EF /* Habits */ = {
+			isa = PBXGroup;
+			children = (
+				A2F77B899DC6C994B1614C82 /* HabitsView.swift */,
+			);
+			path = Habits;
+			sourceTree = "<group>";
+		};
+		C7B244DF7828E59F8449FCB5 /* Journal */ = {
+			isa = PBXGroup;
+			children = (
+				A948B61A37B3F3CF2B31447E /* JournalView.swift */,
+			);
+			path = Journal;
+			sourceTree = "<group>";
+		};
+		D0093AB38CCAF2BB50479FF9 = {
+			isa = PBXGroup;
+			children = (
+				60149E24D6DF69E1DA3C5FDB /* GuardianAngel */,
+				64CA28CD5F4FE27D04AEDF62 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		E017E8F808825551849D14BD /* App */ = {
+			isa = PBXGroup;
+			children = (
+				EAF434B47941CA7943D1E9EF /* GuardianAngelApp.swift */,
+				106AEA0E91C8BF47B9F9E5C0 /* RootView.swift */,
+				7E319D36DD8A9E2BB01AD15C /* SessionStore.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		E50189F786302DC28343A3CA /* Networking */ = {
+			isa = PBXGroup;
+			children = (
+				FD54CF45EBCA9468A8ACF863 /* APIClient.swift */,
+				C661AE89A6802A98F2AAFBB8 /* AppConfig.swift */,
+			);
+			path = Networking;
+			sourceTree = "<group>";
+		};
+		F50BF6B2BD087EAD02E5583C /* Finance */ = {
+			isa = PBXGroup;
+			children = (
+				9915B44508A979520D2B0F34 /* FinanceView.swift */,
+			);
+			path = Finance;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		21694EE2CC768F837E5EF55D /* GuardianAngel */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F565E57E95F9A1470897657C /* Build configuration list for PBXNativeTarget "GuardianAngel" */;
+			buildPhases = (
+				885BD3BA2F5031A52F3676F4 /* Sources */,
+				1E43BA11297EE2E191CF10A8 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = GuardianAngel;
+			packageProductDependencies = (
+			);
+			productName = GuardianAngel;
+			productReference = 87018A991C568444D7EF68CA /* GuardianAngel.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		9CFCF6930E79CA149D45D1F3 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = 191A8634E55465002BB332FF /* Build configuration list for PBXProject "GuardianAngel" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = D0093AB38CCAF2BB50479FF9;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 64CA28CD5F4FE27D04AEDF62 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				21694EE2CC768F837E5EF55D /* GuardianAngel */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		1E43BA11297EE2E191CF10A8 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BABB75E4F6506139A40067FE /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		885BD3BA2F5031A52F3676F4 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				410C5C23B9E7E03B3950B9C2 /* APIClient.swift in Sources */,
+				0D2F93115C96D8E67B6B4B7F /* AppConfig.swift in Sources */,
+				EF57064D71E0745EEE96A3A3 /* AppTab.swift in Sources */,
+				21B07C570AD36BA153A4C038 /* CalendarView.swift in Sources */,
+				6185BEEAE4F958E265FC9BA0 /* FinanceView.swift in Sources */,
+				149BAE7E180C2AA8671691FE /* FoodView.swift in Sources */,
+				BA96F8E1AD760EAF7867DC56 /* GuardianAngelApp.swift in Sources */,
+				A17A6E31011C344742C6EFCB /* HabitsView.swift in Sources */,
+				F2B5B8509217A132B558C863 /* HealthView.swift in Sources */,
+				69B681B3FE728CC598669CC9 /* HomeView.swift in Sources */,
+				5EBE87A87CEFDC8F43C58FDC /* JournalView.swift in Sources */,
+				646AA3582DC4B723E33C3898 /* LoginView.swift in Sources */,
+				35938F4F8A27D903FBE33B8C /* MainTabView.swift in Sources */,
+				42A1413A36AE7CF32FE8EE84 /* NightChrome.swift in Sources */,
+				DFD747E7C675824AD4912C0D /* PlaceholderScreen.swift in Sources */,
+				D3CB8EDB123DFEE28DF7A9B6 /* ProfileView.swift in Sources */,
+				006881F40B4BBFBDC431B1ED /* RootView.swift in Sources */,
+				8200996BCF4DA1D6341CA44A /* SessionStore.swift in Sources */,
+				62937DCDF38821F7E1CE7847 /* Theme.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		42443345A5F4B36DB86ACD64 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		4C95C06A4672DE05F798D2F9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = GuardianAngel/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Guardian Angel";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.guardianangel.ios;
+				PRODUCT_NAME = "Guardian Angel";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		D6E06BAF8B636DC5FF074665 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = GuardianAngel/Resources/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Guardian Angel";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.guardianangel.ios;
+				PRODUCT_NAME = "Guardian Angel";
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		E98EDAAEA9379AB89D49FBB0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		191A8634E55465002BB332FF /* Build configuration list for PBXProject "GuardianAngel" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				42443345A5F4B36DB86ACD64 /* Debug */,
+				E98EDAAEA9379AB89D49FBB0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		F565E57E95F9A1470897657C /* Build configuration list for PBXNativeTarget "GuardianAngel" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D6E06BAF8B636DC5FF074665 /* Debug */,
+				4C95C06A4672DE05F798D2F9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 9CFCF6930E79CA149D45D1F3 /* Project object */;
+}
