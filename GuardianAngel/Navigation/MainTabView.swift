@@ -28,64 +28,23 @@ struct MainTabView: View {
             }
         }
         .sheet(isPresented: $showAssist) {
-            AssistPlaceholderView()
+            AssistView()
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
         }
     }
 
     @ViewBuilder
     private var screen: some View {
         switch tab {
-        case .home: HomeView(onOpenProfile: { tab = .profile })
+        case .home: HomeView(onOpenProfile: { tab = .profile }, onOpenTab: { tab = $0 }, onAsk: { showAssist = true })
         case .finance: FinanceView(onOpenProfile: { tab = .profile })
         case .habits: HabitsView(onOpenProfile: { tab = .profile })
         case .food: FoodView(onOpenProfile: { tab = .profile })
         case .health: HealthView(onOpenProfile: { tab = .profile })
         case .journal: JournalView(onOpenProfile: { tab = .profile })
-        case .calendar: CalendarView(onOpenProfile: { tab = .profile })
         case .profile: ProfileView()
         }
     }
 }
 
-private struct AskGuardianButton: View {
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text("✦")
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Theme.bg)
-                .frame(width: 52, height: 52)
-                .background(Theme.lime)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Ask Guardian")
-    }
-}
-
-private struct AssistPlaceholderView: View {
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Ask Guardian")
-                    .font(TypeScale.title)
-                    .foregroundStyle(Theme.text)
-                Text("Chat with the coach will use the same `/api/agent/chat` route as the web app.")
-                    .font(TypeScale.body)
-                    .foregroundStyle(Theme.muted)
-                Spacer()
-            }
-            .padding(24)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Theme.bg)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") { dismiss() }
-                }
-            }
-        }
-        .preferredColorScheme(.dark)
-    }
-}

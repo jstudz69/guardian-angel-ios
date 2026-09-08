@@ -2,13 +2,61 @@ import SwiftUI
 
 @main
 struct GuardianAngelApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var session = SessionStore()
+    @State private var appData = AppDataStore()
+    @State private var calendar = CalendarStore()
+    @State private var health = HealthMetricsStore()
+    @State private var wellness = WellnessStore()
+    @State private var chat = AgentChatStore()
+    @State private var plaid = PlaidStore()
 
     var body: some Scene {
         WindowGroup {
             RootView()
                 .environment(session)
+                .environment(appData)
+                .environment(calendar)
+                .environment(health)
+                .environment(wellness)
+                .environment(chat)
+                .environment(plaid)
                 .preferredColorScheme(.dark)
+                .task {
+                    await session.bootstrap()
+                    await hydrate()
+                }
+                .task(id: session.userId) {
+                    guard session.isConfigured, !session.isBootstrapping else { return }
+                    await hydrate()
+                }
+                .onChange(of: scenePhase) { _, phase in
+                    guard phase == .active, session.isSignedIn else { return }
+                    Task { await health.handleForeground(api: session.api) }
+                }
+        }
+    }
+
+    @MainActor
+    private func hydrate() async {
+        await appData.attach(client: session.client, userId: session.userId)
+        await plaid.attach(client: session.client, userId: session.userId)
+        calendar.restore()
+        wellness.attach(userId: session.userId)
+        if session.isSignedIn {
+            await calendar.refreshEvents(api: session.api)
+            await health.startLive(api: session.api)
+            await plaid.refresh(api: session.api)
+            await wellness.refresh(
+                data: appData.data,
+                health: health.summary,
+                api: session.api,
+                bankLinked: plaid.isConnected,
+                plaidTransactions: plaid.transactions
+            )
+        } else {
+            health.stopLive()
+            chat.reset()
         }
     }
 }

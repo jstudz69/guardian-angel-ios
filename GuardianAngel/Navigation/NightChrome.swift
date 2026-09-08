@@ -10,29 +10,30 @@ struct NightTabBar: View {
                 Button {
                     selection = item
                 } label: {
-                    VStack(spacing: 6) {
+                    VStack(spacing: 7) {
                         Circle()
-                            .fill(on ? Theme.lime : Theme.fill)
-                            .frame(width: 5, height: 5)
+                            .stroke(on ? Theme.lime : Theme.faint, lineWidth: on ? 0 : 1)
+                            .background(Circle().fill(on ? Theme.lime : Color.clear))
+                            .frame(width: 8, height: 8)
                         Text(item.compactLabel)
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .font(.system(size: 9, weight: .medium, design: .monospaced))
                             .tracking(0.6)
+                            .textCase(.uppercase)
                             .foregroundStyle(on ? Theme.lime : Theme.faint)
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 10)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(item.compactLabel)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
+        .padding(.top, 12)
         .padding(.bottom, 10)
+        .padding(.horizontal, 4)
         .background(Theme.bg)
         .overlay(alignment: .top) {
-            Rectangle()
-                .fill(Theme.hairline)
-                .frame(height: 1)
+            Rectangle().fill(Theme.hairline).frame(height: 1)
         }
     }
 }
@@ -69,14 +70,10 @@ struct NightRail: View {
             Button {
                 selection = .profile
             } label: {
-                Text(String(session.displayName.prefix(1)).uppercased())
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Theme.text)
-                    .frame(width: 30, height: 30)
-                    .background(Theme.fill)
+                avatar
                     .overlay {
                         if selection == .profile {
-                            Rectangle().stroke(Theme.lime, lineWidth: 1)
+                            Circle().stroke(Theme.lime, lineWidth: 1)
                         }
                     }
             }
@@ -87,16 +84,25 @@ struct NightRail: View {
         .frame(width: 84)
         .background(Theme.bg)
         .overlay(alignment: .trailing) {
-            Rectangle()
-                .fill(Theme.hairline)
-                .frame(width: 1)
+            Rectangle().fill(Theme.hairline).frame(width: 1)
         }
+    }
+
+    private var avatar: some View {
+        Text(String(session.displayName.prefix(1)).uppercased())
+            .font(.system(size: 11, weight: .medium, design: .monospaced))
+            .foregroundStyle(Theme.text.opacity(0.8))
+            .frame(width: 24, height: 24)
+            .background(Circle().fill(Theme.fill))
     }
 }
 
 struct NightHeader: View {
     var tab: AppTab
+    var eyebrow: String?
     var status: String?
+    var actionLabel: String?
+    var onAction: (() -> Void)?
     var onOpenProfile: (() -> Void)?
 
     @Environment(SessionStore.self) private var session
@@ -104,9 +110,9 @@ struct NightHeader: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            Text(tab.eyebrow)
-                .font(TypeScale.kicker)
-                .tracking(1.3)
+            Text(eyebrow ?? tab.eyebrow)
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .tracking(1.4)
                 .textCase(.uppercase)
                 .foregroundStyle(Theme.faint)
                 .lineLimit(1)
@@ -115,31 +121,57 @@ struct NightHeader: View {
 
             if let status {
                 Text(status)
-                    .font(TypeScale.kicker)
+                    .font(.system(size: 10, weight: .medium, design: .monospaced))
                     .tracking(1.1)
                     .textCase(.uppercase)
                     .foregroundStyle(Theme.lime)
             }
 
+            if let actionLabel, let onAction {
+                Button(action: onAction) {
+                    Text(actionLabel)
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .tracking(1.1)
+                        .textCase(.uppercase)
+                        .foregroundStyle(Theme.lime)
+                }
+                .buttonStyle(.plain)
+            }
+
             if tab != .profile, let onOpenProfile {
                 Button(action: onOpenProfile) {
                     Text(String(session.displayName.prefix(1)).uppercased())
-                        .font(.system(size: 12, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Theme.text)
-                        .frame(width: 30, height: 30)
-                        .background(Theme.fill)
+                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                        .foregroundStyle(Theme.text.opacity(0.8))
+                        .frame(width: 24, height: 24)
+                        .background(Circle().fill(Theme.fill))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Profile")
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, sizeClass == .compact ? 8 : 18)
+        .padding(.top, sizeClass == .compact ? 8 : 16)
         .padding(.bottom, 12)
         .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(Theme.hairline)
-                .frame(height: 1)
+            Rectangle().fill(Theme.hairline).frame(height: 1)
         }
+    }
+}
+
+struct AskGuardianButton: View {
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("✦")
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(Theme.bg)
+                .frame(width: 56, height: 56)
+                .background(Circle().fill(Theme.lime))
+                .shadow(color: .black.opacity(0.5), radius: 13, y: 8)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Ask Guardian")
     }
 }

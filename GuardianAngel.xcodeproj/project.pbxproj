@@ -8,51 +8,86 @@
 
 /* Begin PBXBuildFile section */
 		006881F40B4BBFBDC431B1ED /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 106AEA0E91C8BF47B9F9E5C0 /* RootView.swift */; };
+		01CCA190C25E0517BDC2EB23 /* NightUi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95CA94F5DF8BB0E8E02B23C8 /* NightUi.swift */; };
+		092DCAA346952B355C896E66 /* AppDataStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66CD3FCDAE387AB767EDB649 /* AppDataStore.swift */; };
 		0D2F93115C96D8E67B6B4B7F /* AppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = C661AE89A6802A98F2AAFBB8 /* AppConfig.swift */; };
 		149BAE7E180C2AA8671691FE /* FoodView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 652DEF1EF18445C8502EDF7F /* FoodView.swift */; };
-		21B07C570AD36BA153A4C038 /* CalendarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D9A95445F88408165CC39AF /* CalendarView.swift */; };
+		1DDD62F26F2FAA4BCA4D751A /* PlaidStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8424493BC9990135C33B66FE /* PlaidStore.swift */; };
+		1E7F7754BBDD1ED00EE21D07 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11C7E351EE6EF73F244576C /* Models.swift */; };
+		1E862E9DC259A764C2F9C2FB /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 2D88448D8717E02698D7EAB6 /* Supabase */; };
 		35938F4F8A27D903FBE33B8C /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61C6DAD673B3557FDBBEA16E /* MainTabView.swift */; };
 		410C5C23B9E7E03B3950B9C2 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD54CF45EBCA9468A8ACF863 /* APIClient.swift */; };
 		42A1413A36AE7CF32FE8EE84 /* NightChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 150CFA00F76A3028F3AA33D1 /* NightChrome.swift */; };
+		5B1ADF9001F9946A8080C865 /* CoachContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F17364564AD671D9C4E6071 /* CoachContext.swift */; };
 		5EBE87A87CEFDC8F43C58FDC /* JournalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A948B61A37B3F3CF2B31447E /* JournalView.swift */; };
 		6185BEEAE4F958E265FC9BA0 /* FinanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9915B44508A979520D2B0F34 /* FinanceView.swift */; };
 		62937DCDF38821F7E1CE7847 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A07704C80DBCFB4DF54048AA /* Theme.swift */; };
 		646AA3582DC4B723E33C3898 /* LoginView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3395D9A1FFC7685462A896CD /* LoginView.swift */; };
+		66A859FF13A2F12443119519 /* AgentModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B01251D13BCABE3467A81D6E /* AgentModels.swift */; };
 		69B681B3FE728CC598669CC9 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46470C9DACFD89187325443E /* HomeView.swift */; };
+		70529B3E270824F8F416F0E6 /* AssistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42DB76BC353B783EC1E3FF42 /* AssistView.swift */; };
+		7825F07055679568A35906B0 /* WellnessStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73EA30D31FFBC8B5441AEECB /* WellnessStore.swift */; };
 		8200996BCF4DA1D6341CA44A /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E319D36DD8A9E2BB01AD15C /* SessionStore.swift */; };
+		8B45FB6DA0E4DC7D6B6699D6 /* AgentChatStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65D88041144E938570396755 /* AgentChatStore.swift */; };
+		8D63B6AFF9CD7E6C7F36F1D6 /* CalendarStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 934DA73F4550446D2CC89EB2 /* CalendarStore.swift */; };
+		91884DFA4965D512CA54BBA7 /* DayPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0553F5683EAF8E3B4EEB736D /* DayPlan.swift */; };
 		A17A6E31011C344742C6EFCB /* HabitsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2F77B899DC6C994B1614C82 /* HabitsView.swift */; };
 		BA96F8E1AD760EAF7867DC56 /* GuardianAngelApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAF434B47941CA7943D1E9EF /* GuardianAngelApp.swift */; };
 		BABB75E4F6506139A40067FE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BF11EC36A2C7F5B6F0B4B919 /* Assets.xcassets */; };
+		C023D479A0DC400B50091D63 /* HealthMetricsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9042F69F11575993B973CFED /* HealthMetricsStore.swift */; };
+		CCFD1A0E80E4B4C7076D4D28 /* HealthKitSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0534563549BB441A20B81A8 /* HealthKitSync.swift */; };
 		D3CB8EDB123DFEE28DF7A9B6 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88DA7B60133F1CC2C835FF27 /* ProfileView.swift */; };
-		DFD747E7C675824AD4912C0D /* PlaceholderScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A951FB6DF7C7263E878FD6 /* PlaceholderScreen.swift */; };
 		EF57064D71E0745EEE96A3A3 /* AppTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C33F5C5590DE2AFAEBF99D /* AppTab.swift */; };
 		F2B5B8509217A132B558C863 /* HealthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58E2E84E5315CE96CC049072 /* HealthView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		0553F5683EAF8E3B4EEB736D /* DayPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayPlan.swift; sourceTree = "<group>"; };
 		106AEA0E91C8BF47B9F9E5C0 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		150CFA00F76A3028F3AA33D1 /* NightChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightChrome.swift; sourceTree = "<group>"; };
 		3395D9A1FFC7685462A896CD /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
+		42DB76BC353B783EC1E3FF42 /* AssistView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssistView.swift; sourceTree = "<group>"; };
 		436A314A0092CA8EB9720AA4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		46470C9DACFD89187325443E /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		58E2E84E5315CE96CC049072 /* HealthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthView.swift; sourceTree = "<group>"; };
-		5D9A95445F88408165CC39AF /* CalendarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarView.swift; sourceTree = "<group>"; };
+		5F17364564AD671D9C4E6071 /* CoachContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachContext.swift; sourceTree = "<group>"; };
 		61C6DAD673B3557FDBBEA16E /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		652DEF1EF18445C8502EDF7F /* FoodView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodView.swift; sourceTree = "<group>"; };
+		65D88041144E938570396755 /* AgentChatStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentChatStore.swift; sourceTree = "<group>"; };
+		66CD3FCDAE387AB767EDB649 /* AppDataStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDataStore.swift; sourceTree = "<group>"; };
+		73EA30D31FFBC8B5441AEECB /* WellnessStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WellnessStore.swift; sourceTree = "<group>"; };
 		7E319D36DD8A9E2BB01AD15C /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
+		8424493BC9990135C33B66FE /* PlaidStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaidStore.swift; sourceTree = "<group>"; };
 		87018A991C568444D7EF68CA /* GuardianAngel.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = GuardianAngel.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		88DA7B60133F1CC2C835FF27 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
-		96A951FB6DF7C7263E878FD6 /* PlaceholderScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderScreen.swift; sourceTree = "<group>"; };
+		9042F69F11575993B973CFED /* HealthMetricsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthMetricsStore.swift; sourceTree = "<group>"; };
+		934DA73F4550446D2CC89EB2 /* CalendarStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarStore.swift; sourceTree = "<group>"; };
+		95CA94F5DF8BB0E8E02B23C8 /* NightUi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightUi.swift; sourceTree = "<group>"; };
 		9915B44508A979520D2B0F34 /* FinanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinanceView.swift; sourceTree = "<group>"; };
 		A07704C80DBCFB4DF54048AA /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		A11C7E351EE6EF73F244576C /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		A2F77B899DC6C994B1614C82 /* HabitsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HabitsView.swift; sourceTree = "<group>"; };
 		A948B61A37B3F3CF2B31447E /* JournalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalView.swift; sourceTree = "<group>"; };
+		B01251D13BCABE3467A81D6E /* AgentModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentModels.swift; sourceTree = "<group>"; };
 		BF11EC36A2C7F5B6F0B4B919 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		C1C33F5C5590DE2AFAEBF99D /* AppTab.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppTab.swift; sourceTree = "<group>"; };
 		C661AE89A6802A98F2AAFBB8 /* AppConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppConfig.swift; sourceTree = "<group>"; };
+		E0534563549BB441A20B81A8 /* HealthKitSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthKitSync.swift; sourceTree = "<group>"; };
+		E3F3C173FA41F0D73FAE5068 /* GuardianAngel.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GuardianAngel.entitlements; sourceTree = "<group>"; };
 		EAF434B47941CA7943D1E9EF /* GuardianAngelApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuardianAngelApp.swift; sourceTree = "<group>"; };
 		FD54CF45EBCA9468A8ACF863 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		D15CB61428CAF0F4ECC64367 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1E862E9DC259A764C2F9C2FB /* Supabase in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		0A16BEF842FFDC65B2992CE3 /* Profile */ = {
@@ -85,7 +120,6 @@
 				C1C33F5C5590DE2AFAEBF99D /* AppTab.swift */,
 				61C6DAD673B3557FDBBEA16E /* MainTabView.swift */,
 				150CFA00F76A3028F3AA33D1 /* NightChrome.swift */,
-				96A951FB6DF7C7263E878FD6 /* PlaceholderScreen.swift */,
 			);
 			path = Navigation;
 			sourceTree = "<group>";
@@ -93,8 +127,8 @@
 		4B7254A4B74399645D8D8AB4 /* Features */ = {
 			isa = PBXGroup;
 			children = (
+				EED998AB2989A48371CE9973 /* Assist */,
 				26C5906539A6A9C0E11B6BFD /* Auth */,
-				C1835FC69AEEFDB327CC9387 /* Calendar */,
 				F50BF6B2BD087EAD02E5583C /* Finance */,
 				8810EC1BD3536F909864271D /* Food */,
 				C4E29C3EBF94E148760DC3EF /* Habits */,
@@ -109,6 +143,7 @@
 		5C3E0E5AFDB16E3397A6B93A /* Theme */ = {
 			isa = PBXGroup;
 			children = (
+				95CA94F5DF8BB0E8E02B23C8 /* NightUi.swift */,
 				A07704C80DBCFB4DF54048AA /* Theme.swift */,
 			);
 			path = Theme;
@@ -118,6 +153,7 @@
 			isa = PBXGroup;
 			children = (
 				E017E8F808825551849D14BD /* App */,
+				94A7E80BE6116819A8E2F50F /* Data */,
 				4B7254A4B74399645D8D8AB4 /* Features */,
 				372812283C8FA393B568C8AE /* Navigation */,
 				E50189F786302DC28343A3CA /* Networking */,
@@ -139,6 +175,7 @@
 			isa = PBXGroup;
 			children = (
 				BF11EC36A2C7F5B6F0B4B919 /* Assets.xcassets */,
+				E3F3C173FA41F0D73FAE5068 /* GuardianAngel.entitlements */,
 				436A314A0092CA8EB9720AA4 /* Info.plist */,
 			);
 			path = Resources;
@@ -160,12 +197,21 @@
 			path = Health;
 			sourceTree = "<group>";
 		};
-		C1835FC69AEEFDB327CC9387 /* Calendar */ = {
+		94A7E80BE6116819A8E2F50F /* Data */ = {
 			isa = PBXGroup;
 			children = (
-				5D9A95445F88408165CC39AF /* CalendarView.swift */,
+				65D88041144E938570396755 /* AgentChatStore.swift */,
+				66CD3FCDAE387AB767EDB649 /* AppDataStore.swift */,
+				934DA73F4550446D2CC89EB2 /* CalendarStore.swift */,
+				5F17364564AD671D9C4E6071 /* CoachContext.swift */,
+				0553F5683EAF8E3B4EEB736D /* DayPlan.swift */,
+				E0534563549BB441A20B81A8 /* HealthKitSync.swift */,
+				9042F69F11575993B973CFED /* HealthMetricsStore.swift */,
+				A11C7E351EE6EF73F244576C /* Models.swift */,
+				8424493BC9990135C33B66FE /* PlaidStore.swift */,
+				73EA30D31FFBC8B5441AEECB /* WellnessStore.swift */,
 			);
-			path = Calendar;
+			path = Data;
 			sourceTree = "<group>";
 		};
 		C4E29C3EBF94E148760DC3EF /* Habits */ = {
@@ -205,10 +251,19 @@
 		E50189F786302DC28343A3CA /* Networking */ = {
 			isa = PBXGroup;
 			children = (
+				B01251D13BCABE3467A81D6E /* AgentModels.swift */,
 				FD54CF45EBCA9468A8ACF863 /* APIClient.swift */,
 				C661AE89A6802A98F2AAFBB8 /* AppConfig.swift */,
 			);
 			path = Networking;
+			sourceTree = "<group>";
+		};
+		EED998AB2989A48371CE9973 /* Assist */ = {
+			isa = PBXGroup;
+			children = (
+				42DB76BC353B783EC1E3FF42 /* AssistView.swift */,
+			);
+			path = Assist;
 			sourceTree = "<group>";
 		};
 		F50BF6B2BD087EAD02E5583C /* Finance */ = {
@@ -228,6 +283,7 @@
 			buildPhases = (
 				885BD3BA2F5031A52F3676F4 /* Sources */,
 				1E43BA11297EE2E191CF10A8 /* Resources */,
+				D15CB61428CAF0F4ECC64367 /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -235,6 +291,7 @@
 			);
 			name = GuardianAngel;
 			packageProductDependencies = (
+				2D88448D8717E02698D7EAB6 /* Supabase */,
 			);
 			productName = GuardianAngel;
 			productReference = 87018A991C568444D7EF68CA /* GuardianAngel.app */;
@@ -260,6 +317,9 @@
 			);
 			mainGroup = D0093AB38CCAF2BB50479FF9;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				D10346EDFD07B9F9A7D5C1E6 /* XCRemoteSwiftPackageReference "supabase-swift" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 64CA28CD5F4FE27D04AEDF62 /* Products */;
 			projectDirPath = "";
@@ -287,24 +347,35 @@
 			buildActionMask = 2147483647;
 			files = (
 				410C5C23B9E7E03B3950B9C2 /* APIClient.swift in Sources */,
+				8B45FB6DA0E4DC7D6B6699D6 /* AgentChatStore.swift in Sources */,
+				66A859FF13A2F12443119519 /* AgentModels.swift in Sources */,
 				0D2F93115C96D8E67B6B4B7F /* AppConfig.swift in Sources */,
+				092DCAA346952B355C896E66 /* AppDataStore.swift in Sources */,
 				EF57064D71E0745EEE96A3A3 /* AppTab.swift in Sources */,
-				21B07C570AD36BA153A4C038 /* CalendarView.swift in Sources */,
+				70529B3E270824F8F416F0E6 /* AssistView.swift in Sources */,
+				8D63B6AFF9CD7E6C7F36F1D6 /* CalendarStore.swift in Sources */,
+				5B1ADF9001F9946A8080C865 /* CoachContext.swift in Sources */,
+				91884DFA4965D512CA54BBA7 /* DayPlan.swift in Sources */,
 				6185BEEAE4F958E265FC9BA0 /* FinanceView.swift in Sources */,
 				149BAE7E180C2AA8671691FE /* FoodView.swift in Sources */,
 				BA96F8E1AD760EAF7867DC56 /* GuardianAngelApp.swift in Sources */,
 				A17A6E31011C344742C6EFCB /* HabitsView.swift in Sources */,
+				CCFD1A0E80E4B4C7076D4D28 /* HealthKitSync.swift in Sources */,
+				C023D479A0DC400B50091D63 /* HealthMetricsStore.swift in Sources */,
 				F2B5B8509217A132B558C863 /* HealthView.swift in Sources */,
 				69B681B3FE728CC598669CC9 /* HomeView.swift in Sources */,
 				5EBE87A87CEFDC8F43C58FDC /* JournalView.swift in Sources */,
 				646AA3582DC4B723E33C3898 /* LoginView.swift in Sources */,
 				35938F4F8A27D903FBE33B8C /* MainTabView.swift in Sources */,
+				1E7F7754BBDD1ED00EE21D07 /* Models.swift in Sources */,
 				42A1413A36AE7CF32FE8EE84 /* NightChrome.swift in Sources */,
-				DFD747E7C675824AD4912C0D /* PlaceholderScreen.swift in Sources */,
+				01CCA190C25E0517BDC2EB23 /* NightUi.swift in Sources */,
+				1DDD62F26F2FAA4BCA4D751A /* PlaidStore.swift in Sources */,
 				D3CB8EDB123DFEE28DF7A9B6 /* ProfileView.swift in Sources */,
 				006881F40B4BBFBDC431B1ED /* RootView.swift in Sources */,
 				8200996BCF4DA1D6341CA44A /* SessionStore.swift in Sources */,
 				62937DCDF38821F7E1CE7847 /* Theme.swift in Sources */,
+				7825F07055679568A35906B0 /* WellnessStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -382,12 +453,13 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = GuardianAngel/Resources/GuardianAngel.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_DEBUG_DYLIB = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = GuardianAngel/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Guardian Angel";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -395,7 +467,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.guardianangel.ios;
-				PRODUCT_NAME = "Guardian Angel";
+				PRODUCT_NAME = GuardianAngel;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -406,12 +478,13 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = GuardianAngel/Resources/GuardianAngel.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				ENABLE_DEBUG_DYLIB = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = GuardianAngel/Resources/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Guardian Angel";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
-				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -419,7 +492,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.guardianangel.ios;
-				PRODUCT_NAME = "Guardian Angel";
+				PRODUCT_NAME = GuardianAngel;
 				SDKROOT = iphoneos;
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
@@ -506,6 +579,25 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		D10346EDFD07B9F9A7D5C1E6 /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/supabase/supabase-swift";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.29.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		2D88448D8717E02698D7EAB6 /* Supabase */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D10346EDFD07B9F9A7D5C1E6 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Supabase;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 9CFCF6930E79CA149D45D1F3 /* Project object */;
 }

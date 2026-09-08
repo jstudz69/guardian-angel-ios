@@ -15,11 +15,15 @@ enum Theme {
     static let dim = text.opacity(0.40)
     static let quiet = text.opacity(0.30)
     static let fill = text.opacity(0.10)
+    static let fillTrack = text.opacity(0.14)
+    static let urgentFill = lime.opacity(0.06)
+    static let ice = Color(red: 107 / 255, green: 144 / 255, blue: 236 / 255)
 }
 
 enum TypeScale {
     static let kicker: Font = .system(size: 11, weight: .medium, design: .monospaced)
     static let body: Font = .system(size: 15, weight: .regular)
     static let title: Font = .system(size: 22, weight: .semibold)
-    static let readout: Font = .system(size: 64, weight: .light)
+    static let readout: Font = .system(size: 72, weight: .medium)
+    static let display: Font = .system(size: 22, weight: .medium)
 }

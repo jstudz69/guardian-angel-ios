@@ -1,0 +1,93 @@
+import Foundation
+
+@MainActor
+@Observable
+final class HealthMetricsStore {
+    var summary: HealthCoachSummary?
+    var lastError: String?
+    var isLoading = false
+    var isUploading = false
+
+    private var api: APIClient?
+    private var live: HealthKitLiveSession?
+    private var heartbeat: Task<Void, Never>?
+    private var lastPush: Date?
+
+    func startLive(api: APIClient) async {
+        self.api = api
+        guard HealthKitSync.isAvailable() else {
+            await refresh(api: api)
+            return
+        }
+        do {
+            try await HealthKitSync.requestAccess()
+        } catch {
+            lastError = error.localizedDescription
+            await refresh(api: api)
+            return
+        }
+        if live == nil {
+            live = HealthKitLiveSession { [weak self] in
+                await self?.push(days: 2)
+            }
+            live?.start()
+            startHeartbeat()
+        }
+        await push(days: 7, force: true)
+    }
+
+    func stopLive() {
+        heartbeat?.cancel()
+        heartbeat = nil
+        live?.stop()
+        live = nil
+        api = nil
+        isUploading = false
+    }
+
+    func handleForeground(api: APIClient) async {
+        self.api = api
+        if live != nil {
+            await push(days: 2)
+        } else {
+            await startLive(api: api)
+        }
+    }
+
+    func push(days: Int = 7, force: Bool = false) async {
+        guard let api else { return }
+        if isUploading { return }
+        if !force, let lastPush, Date().timeIntervalSince(lastPush) < 30 { return }
+        isUploading = true
+        lastError = nil
+        defer { isUploading = false }
+        do {
+            try await HealthKitSync.syncLastDays(days, api: api)
+            lastPush = Date()
+            await refresh(api: api)
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func refresh(api: APIClient) async {
+        isLoading = true
+        do {
+            summary = try await api.healthSummary()
+        } catch {
+            lastError = error.localizedDescription
+        }
+        isLoading = false
+    }
+
+    private func startHeartbeat() {
+        heartbeat?.cancel()
+        heartbeat = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(300))
+                guard !Task.isCancelled else { return }
+                await self?.push(days: 2)
+            }
+        }
+    }
+}
