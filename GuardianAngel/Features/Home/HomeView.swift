@@ -17,8 +17,10 @@ struct HomeView: View {
 
     var body: some View {
         let data = store.data
-        let dayItems = buildMyDayItems(from: data, date: today)
-        let done = dayItems.filter(\.completed).count
+        let dayItems = buildMyDayItems(from: data, date: today, plan: store.appliedPlans[today], events: calendar.events)
+        let schedule = collapsedScheduleItems(dayItems)
+        let habits = schedule.filter(\.completable)
+        let done = habits.filter(\.completed).count
         let food = dailyFoodTotals(data.foodLogs, date: today)
         let periodTx = data.transactions.filter { inRange($0.date, start: range.start, end: range.end) }
         let spent = plaid.isConnected ? plaid.spend(in: range) : periodTx.filter { !$0.isIncome }.reduce(0) { $0 + $1.amount }
@@ -28,10 +30,9 @@ struct HomeView: View {
         let todayJournals = data.journalEntries.filter { $0.createdAt.prefix(10) == today }
         let foodBlank = blankFoodDaysThisMonth(data.foodLogs.map(\.date), today: today)
         let streak = habitStreak(from: data, today: today)
-        let openHabits = dayItems.filter { !$0.completed }
+        let openHabits = habits.filter { !$0.completed }
         let score = wellness.profile?.healthScore
         let pillars = reportingPillars(spent: spent, income: income, food: food, dayItems: dayItems, journals: data.journalEntries, health: health.summary)
-        let todayCal = calendar.todayEvents
 
         VStack(spacing: 0) {
             NightHeader(
@@ -88,36 +89,6 @@ struct HomeView: View {
                     .padding(20)
                     .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
 
-                    if calendar.isConnected {
-                        VStack(alignment: .leading, spacing: 10) {
-                            HStack {
-                                NightKicker(text: "Today on calendar")
-                                Spacer()
-                                NightKicker(text: todayCal.isEmpty ? "clear" : "\(todayCal.count)")
-                            }
-                            if todayCal.isEmpty {
-                                Text("No meetings on the board today.")
-                                    .font(.system(size: 15))
-                                    .foregroundStyle(Theme.muted)
-                            } else {
-                                ForEach(todayCal.prefix(4)) { event in
-                                    HStack {
-                                        Text(event.timeLabel)
-                                            .font(TypeScale.kicker)
-                                            .foregroundStyle(Theme.dim)
-                                            .frame(width: 88, alignment: .leading)
-                                        Text(event.summary)
-                                            .font(.system(size: 15))
-                                            .foregroundStyle(Theme.text)
-                                            .lineLimit(1)
-                                    }
-                                }
-                            }
-                        }
-                        .padding(20)
-                        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                    }
-
                     HStack {
                         NightKicker(text: "Signals — worst first")
                         Spacer()
@@ -151,12 +122,12 @@ struct HomeView: View {
                     NightSignalRow(
                         urgency: !openHabits.isEmpty ? .mid : .low,
                         name: "Habits",
-                        detail: dayItems.isEmpty
+                        detail: habits.isEmpty
                             ? "No habits scheduled today"
                             : openHabits.isEmpty
                                 ? "Everything on today’s list is done"
                                 : openHabits.prefix(2).map(\.title).joined(separator: " and ") + " open",
-                        value: dayItems.isEmpty ? "—" : "\(done) / \(dayItems.count)",
+                        value: habits.isEmpty ? "—" : "\(done) / \(habits.count)",
                         delta: streak > 0 ? "\(streak)-day" : "no streak"
                     ) { onOpenTab(.habits) }
 
@@ -175,12 +146,53 @@ struct HomeView: View {
                         value: healthValue,
                         delta: health.summary?.connected == true ? "synced" : "open"
                     ) { onOpenTab(.health) }
+
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            NightKicker(text: "Today")
+                            Spacer()
+                            NightKicker(text: schedule.isEmpty ? "clear" : "\(schedule.count)")
+                        }
+                        if schedule.isEmpty {
+                            Text("Nothing scheduled today. Add a routine in Habits or sync a calendar in Profile.")
+                                .font(.system(size: 15))
+                                .foregroundStyle(Theme.muted)
+                        } else {
+                            ForEach(schedule) { item in
+                                Button { onOpenTab(.habits) } label: {
+                                    HStack(spacing: 10) {
+                                        Circle()
+                                            .fill(dayDot(item))
+                                            .frame(width: 7, height: 7)
+                                        Text(dayTime(item))
+                                            .font(TypeScale.kicker)
+                                            .foregroundStyle(Theme.dim)
+                                            .frame(width: 88, alignment: .leading)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(item.title)
+                                                .font(.system(size: 15))
+                                                .foregroundStyle(item.completed ? Theme.faint : Theme.text)
+                                                .strikethrough(item.completed)
+                                                .lineLimit(1)
+                                            Text(daySubtitle(item))
+                                                .font(TypeScale.kicker)
+                                                .foregroundStyle(Theme.quiet)
+                                        }
+                                        Spacer()
+                                    }
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .padding(20)
+                    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
                 }
                 .padding(.bottom, 88)
             }
             .refreshable {
                 await store.refresh()
-                await calendar.refreshEvents(api: session.api)
+                await calendar.refresh(api: session.api)
                 await health.push(days: 2)
                 await plaid.refresh(api: session.api)
                 await wellness.refresh(
@@ -242,7 +254,7 @@ struct HomeView: View {
         [
             spent > 0 || income > 0,
             food.count > 0 || !store.data.foodLogs.isEmpty,
-            !dayItems.isEmpty,
+            dayItems.contains(where: \.completable),
             !journals.isEmpty,
             health?.connected == true,
         ].filter { $0 }.count
@@ -265,5 +277,40 @@ struct HomeView: View {
             return "\(openHabits.count) habit\(openHabits.count == 1 ? "" : "s") still open today. Finish the evening ones and the streak holds."
         }
         return "Log habits, spending, and a journal entry so Guardian can connect the dots."
+    }
+
+    private func dayTime(_ item: DayItem) -> String {
+        if let time = item.time, !time.isEmpty { return time }
+        if item.kind == "calendar" { return "All day" }
+        return "Anytime"
+    }
+
+    private func daySubtitle(_ item: DayItem) -> String {
+        var parts = [dayKind(item.kind)]
+        if item.kind == "calendar", let name = calendar.events.first(where: { $0.id == item.id })?.calendarName, !name.isEmpty {
+            parts.append(name)
+        } else if let location = item.location, !location.isEmpty {
+            parts.append(location)
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func dayKind(_ kind: String) -> String {
+        switch kind {
+        case "activity": "ToDo"
+        case "plan": "Plan"
+        case "calendar": "Calendar"
+        case "routine": "Routine"
+        case "focus": "Focus"
+        default: kind.capitalized
+        }
+    }
+
+    private func dayDot(_ item: DayItem) -> Color {
+        if item.kind == "calendar" {
+            return Color(hex: calendar.events.first { $0.id == item.id }?.backgroundColor) ?? Theme.ice
+        }
+        if item.completed { return Theme.lime }
+        return Theme.faint
     }
 }

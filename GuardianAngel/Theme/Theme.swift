@@ -18,6 +18,22 @@ enum Theme {
     static let fillTrack = text.opacity(0.14)
     static let urgentFill = lime.opacity(0.06)
     static let ice = Color(red: 107 / 255, green: 144 / 255, blue: 236 / 255)
+    static let healthRed = Color(red: 238 / 255, green: 107 / 255, blue: 77 / 255)
+    static let healthMagenta = Color(red: 240 / 255, green: 87 / 255, blue: 143 / 255)
+    static let healthBlue = Color(red: 91 / 255, green: 155 / 255, blue: 232 / 255)
+}
+
+extension Color {
+    init?(hex: String?) {
+        guard var value = hex?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+        if value.hasPrefix("#") { value.removeFirst() }
+        guard value.count == 6, let n = UInt64(value, radix: 16) else { return nil }
+        self.init(
+            red: Double((n >> 16) & 0xFF) / 255,
+            green: Double((n >> 8) & 0xFF) / 255,
+            blue: Double(n & 0xFF) / 255
+        )
+    }
 }
 
 enum TypeScale {

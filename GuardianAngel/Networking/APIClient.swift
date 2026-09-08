@@ -63,6 +63,53 @@ struct HealthToday: Decodable {
     var restingHeartRate: Double?
     var sleepAsleepMinutes: Double?
     var sleepInBedMinutes: Double?
+    var hrvSdnnMs: Double?
+    var respiratoryRate: Double?
+    var oxygenSaturation: Double?
+    var sleepStart: String?
+    var sleepEnd: String?
+}
+
+struct HealthDay: Decodable, Identifiable {
+    var date: String
+    var steps: Double?
+    var activeEnergyKcal: Double?
+    var exerciseMinutes: Double?
+    var standHours: Double?
+    var restingHeartRate: Double?
+    var hrvSdnnMs: Double?
+    var vo2Max: Double?
+    var oxygenSaturation: Double?
+    var respiratoryRate: Double?
+    var sleepInBedMinutes: Double?
+    var sleepAsleepMinutes: Double?
+    var sleepRemMinutes: Double?
+    var sleepCoreMinutes: Double?
+    var sleepDeepMinutes: Double?
+    var sleepAwakeMinutes: Double?
+    var sleepStart: String?
+    var sleepEnd: String?
+    var physicalEffort: Double?
+    var extras: [String: Double]?
+    var uploadedAt: String?
+    var id: String { date }
+}
+
+struct HealthWorkout: Decodable, Identifiable {
+    var id: String
+    var date: String
+    var activityType: String
+    var startAt: String
+    var endAt: String
+    var durationMinutes: Double
+    var activeEnergyKcal: Double?
+    var distanceM: Double?
+    var effortScore: Double?
+}
+
+struct HealthRangeResponse: Decodable {
+    var days: [HealthDay]
+    var workouts: [HealthWorkout]
 }
 
 struct HealthAverages: Decodable {
@@ -159,6 +206,10 @@ struct APIClient {
         let _: APIMessage = try await postJSON("api/health-metrics/upload", body: body)
     }
 
+    func healthMetrics(from: String, to: String) async throws -> HealthRangeResponse {
+        try await get("api/health-metrics?from=\(from)&to=\(to)", authorized: true)
+    }
+
     func startGoogleCalendar(redirectURI: String, state: String) async throws -> String {
         let data: GoogleAuthStart = try await postJSON(
             "api/google-calendar/start",
@@ -178,11 +229,29 @@ struct APIClient {
         let _: APIMessage = try await postJSON("api/google-calendar/revoke", body: ["refreshToken": refreshToken])
     }
 
-    func listCalendarEvents(refreshToken: String, timeMin: String, timeMax: String) async throws -> [CalendarEvent] {
-        let response: CalendarEventsResponse = try await postJSON(
-            "api/google-calendar/events",
-            body: ["refreshToken": refreshToken, "timeMin": timeMin, "timeMax": timeMax]
+    func listGoogleCalendars(refreshToken: String) async throws -> [GoogleCalendar] {
+        let response: GoogleCalendarsResponse = try await postJSON(
+            "api/google-calendar/calendars",
+            body: ["refreshToken": refreshToken]
         )
+        return response.calendars
+    }
+
+    func listCalendarEvents(
+        refreshToken: String,
+        timeMin: String,
+        timeMax: String,
+        calendarIds: [String]? = nil
+    ) async throws -> [CalendarEvent] {
+        var body: [String: Any] = [
+            "refreshToken": refreshToken,
+            "timeMin": timeMin,
+            "timeMax": timeMax,
+        ]
+        if let calendarIds {
+            body["calendarIds"] = calendarIds
+        }
+        let response: CalendarEventsResponse = try await postJSON("api/google-calendar/events", body: body)
         return response.events
     }
 
@@ -194,7 +263,8 @@ struct APIClient {
         description: String? = nil,
         location: String? = nil,
         allDay: Bool = false,
-        timeZone: String? = TimeZone.current.identifier
+        timeZone: String? = TimeZone.current.identifier,
+        calendarId: String? = nil
     ) async throws -> CalendarEvent {
         var body: [String: Any] = [
             "refreshToken": refreshToken,
@@ -206,6 +276,7 @@ struct APIClient {
         if let description, !description.isEmpty { body["description"] = description }
         if let location, !location.isEmpty { body["location"] = location }
         if let timeZone, !timeZone.isEmpty { body["timeZone"] = timeZone }
+        if let calendarId, !calendarId.isEmpty { body["calendarId"] = calendarId }
         let response: CalendarCreateResponse = try await postJSON("api/google-calendar/events/create", body: body)
         return response.event
     }
@@ -307,4 +378,8 @@ private struct CalendarEventsResponse: Decodable {
 
 private struct CalendarCreateResponse: Decodable {
     var event: CalendarEvent
+}
+
+private struct GoogleCalendarsResponse: Decodable {
+    var calendars: [GoogleCalendar]
 }

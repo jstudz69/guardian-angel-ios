@@ -119,7 +119,10 @@ struct Habit: Identifiable, Hashable, Codable {
     var time: String?
     var durationMinutes: Int?
     var period: String?
+    var location: String?
     var createdAt: String?
+
+    var focusSettings: FocusSettings? { FocusSettings.parse(from: note) }
 }
 
 struct ActivityItem: Identifiable, Hashable, Codable {
@@ -133,8 +136,11 @@ struct ActivityItem: Identifiable, Hashable, Codable {
     var time: String?
     var durationMinutes: Int?
     var period: String?
+    var location: String?
     var bucket: String
     var createdAt: String
+
+    var focusSettings: FocusSettings? { FocusSettings.parse(from: note) }
 }
 
 struct DayCompletion: Identifiable, Hashable, Codable {
@@ -217,7 +223,14 @@ struct DayItem: Identifiable {
     var kind: String
     var title: String
     var time: String?
+    var location: String?
     var completed: Bool
+    var completable: Bool = true
+    var durationMinutes: Int? = nil
+    var parentId: String? = nil
+    var parentKind: String? = nil
+    var sprintIndex: Int? = nil
+    var sprintTotal: Int? = nil
 }
 
 func weekday(of key: String) -> Int {
@@ -226,6 +239,18 @@ func weekday(of key: String) -> Int {
     formatter.dateFormat = "yyyy-MM-dd"
     guard let date = formatter.date(from: key) else { return 0 }
     return Calendar(identifier: .gregorian).component(.weekday, from: date) - 1
+}
+
+func minutesFromClock(_ time: String?) -> Int? {
+    guard let time, time.count >= 4 else { return nil }
+    let parts = time.split(separator: ":")
+    guard parts.count >= 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else { return nil }
+    return hour * 60 + minute
+}
+
+func clockFromMinutes(_ minutes: Int) -> String {
+    let wrapped = ((minutes % 1440) + 1440) % 1440
+    return String(format: "%02d:%02d", wrapped / 60, wrapped % 60)
 }
 
 func matchesSchedule(repeat pattern: RepeatPattern, date: String, weekdayTarget: Int?, weekdays: [Int], dueDate: String?) -> Bool {
@@ -246,31 +271,158 @@ func matchesSchedule(repeat pattern: RepeatPattern, date: String, weekdayTarget:
     }
 }
 
-func buildMyDayItems(from data: AppData, date: String) -> [DayItem] {
+func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = nil, events: [CalendarEvent] = []) -> [DayItem] {
     let routines = data.habits
         .filter { matchesSchedule(repeat: $0.repeat, date: date, weekdayTarget: $0.repeatWeekday, weekdays: $0.repeatWeekdays, dueDate: nil) }
-        .map { habit in
-            DayItem(
+        .flatMap { habit in
+            scheduledItems(
                 id: habit.id,
                 kind: "routine",
                 title: habit.name,
                 time: habit.time,
-                completed: data.dayCompletions.contains { $0.kind == "routine" && $0.refId == habit.id && $0.date == date }
+                durationMinutes: habit.durationMinutes,
+                location: habit.location,
+                settings: habit.focusSettings,
+                date: date,
+                data: data,
+                events: events
             )
         }
-    let acts = data.activities
+    let todos = data.activities
         .filter { $0.bucket != "someday" }
+        .filter { !DayPlanEngine.isPlanGenerated($0) }
         .filter { matchesSchedule(repeat: $0.repeat, date: date, weekdayTarget: $0.repeatWeekday, weekdays: $0.repeatWeekdays, dueDate: $0.dueDate) }
-        .map { activity in
-            DayItem(
+        .flatMap { activity in
+            scheduledItems(
                 id: activity.id,
                 kind: "activity",
                 title: activity.title,
                 time: activity.time,
-                completed: data.dayCompletions.contains { $0.kind == "activity" && $0.refId == activity.id && $0.date == date }
+                durationMinutes: activity.durationMinutes,
+                location: activity.location,
+                settings: activity.focusSettings,
+                date: date,
+                data: data,
+                events: events
             )
         }
-    return (routines + acts).sorted { ($0.time ?? "99") < ($1.time ?? "99") }
+    let planned = (plan?.blocks ?? []).map { block in
+            DayItem(
+                id: block.id,
+                kind: "plan",
+                title: block.title,
+                time: block.time,
+                location: block.location,
+                completed: data.dayCompletions.contains { $0.kind == "plan" && $0.refId == block.id && $0.date == date },
+                durationMinutes: block.minutes
+            )
+    }
+    let meetings = events.filter { $0.localDayKey == date }.map { event in
+        DayItem(
+            id: event.id,
+            kind: "calendar",
+            title: event.summary,
+            time: event.clockTime,
+            location: event.location,
+            completed: false,
+            completable: false,
+            durationMinutes: event.durationMinutes
+        )
+    }
+    return (routines + todos + planned + meetings).sorted { ($0.time ?? "99") < ($1.time ?? "99") }
+}
+
+private func scheduledItems(
+    id: String,
+    kind: String,
+    title: String,
+    time: String?,
+    durationMinutes: Int?,
+    location: String?,
+    settings: FocusSettings?,
+    date: String,
+    data: AppData,
+    events: [CalendarEvent]
+) -> [DayItem] {
+    let parentDone = data.dayCompletions.contains { $0.kind == kind && $0.refId == id && $0.date == date }
+    if let settings, let time, minutesFromClock(time) != nil {
+        let window = max(FocusEngine.minimumFocusMinutes, durationMinutes ?? FocusEngine.defaultWindowMinutes)
+        let blocks = FocusEngine.blocks(
+            title: title,
+            parentId: id,
+            startClock: time,
+            durationMinutes: window,
+            settings: settings,
+            events: events,
+            date: date
+        )
+        if !blocks.isEmpty {
+            let sprintTotal = blocks.filter { $0.kind == .focus }.count
+            return blocks.map { block in
+                let sprintDone = data.dayCompletions.contains { $0.kind == "focus" && $0.refId == block.id && $0.date == date }
+                return DayItem(
+                    id: block.id,
+                    kind: block.kind.rawValue,
+                    title: block.title,
+                    time: block.time,
+                    location: location,
+                    completed: parentDone || sprintDone,
+                    completable: block.kind == .focus,
+                    durationMinutes: block.minutes,
+                    parentId: id,
+                    parentKind: kind,
+                    sprintIndex: block.sprintIndex,
+                    sprintTotal: sprintTotal
+                )
+            }
+        }
+    }
+    return [
+        DayItem(
+            id: id,
+            kind: kind,
+            title: title,
+            time: time,
+            location: location,
+            completed: parentDone,
+            durationMinutes: durationMinutes
+        )
+    ]
+}
+
+func collapsedScheduleItems(_ items: [DayItem]) -> [DayItem] {
+    let groups = Dictionary(grouping: items.filter { $0.kind == "focus" }, by: { $0.parentId ?? $0.id })
+    var seen = Set<String>()
+    var result: [DayItem] = []
+    for item in items {
+        if item.kind == "rest" || item.kind == "break" { continue }
+        if item.kind == "focus" {
+            let key = item.parentId ?? item.id
+            guard !seen.contains(key) else { continue }
+            seen.insert(key)
+            let sprints = (groups[key] ?? []).sorted { ($0.time ?? "") < ($1.time ?? "") }
+            guard let first = sprints.first else { continue }
+            var collapsed = first
+            collapsed.id = key
+            collapsed.kind = item.parentKind ?? "routine"
+            collapsed.title = first.title
+            collapsed.completed = sprints.allSatisfy(\.completed)
+            collapsed.completable = true
+            collapsed.durationMinutes = sprints.reduce(0) { $0 + ($1.durationMinutes ?? 0) }
+            collapsed.parentId = nil
+            collapsed.sprintIndex = nil
+            collapsed.sprintTotal = sprints.count
+            result.append(collapsed)
+            continue
+        }
+        result.append(item)
+    }
+    return result
+}
+
+func dayProgress(from items: [DayItem]) -> (done: Int, total: Int) {
+    let units = collapsedScheduleItems(items).filter(\.completable)
+    return (units.filter(\.completed).count, units.count)
 }
 
 struct FoodTotals {
@@ -296,7 +448,7 @@ func habitStreak(from data: AppData, today: String) -> Int {
     var streak = 0
     var day = today
     for _ in 0 ..< 21 {
-        let items = buildMyDayItems(from: data, date: day)
+        let items = collapsedScheduleItems(buildMyDayItems(from: data, date: day)).filter(\.completable)
         if items.isEmpty {
             day = addDays(day, -1)
             continue
@@ -382,6 +534,34 @@ struct CalendarSession: Codable, Equatable {
     var email: String?
 }
 
+struct GoogleCalendarAccount: Codable, Identifiable, Equatable {
+    var id: String
+    var refreshToken: String
+    var email: String?
+
+    var displayEmail: String { email ?? "Google account" }
+}
+
+struct GoogleCalendar: Codable, Identifiable, Equatable {
+    var id: String
+    var summary: String
+    var primary: Bool?
+    var backgroundColor: String?
+    var accessRole: String?
+    var selected: Bool?
+    var writable: Bool?
+    var accountId: String?
+    var accountEmail: String?
+
+    var rowId: String { "\(accountId ?? "")|\(id)" }
+    var isPrimary: Bool { primary == true }
+    var canWrite: Bool {
+        if let writable { return writable }
+        let role = accessRole?.lowercased()
+        return role == "owner" || role == "writer"
+    }
+}
+
 struct CalendarEvent: Codable, Identifiable, Equatable {
     var id: String
     var summary: String
@@ -391,6 +571,42 @@ struct CalendarEvent: Codable, Identifiable, Equatable {
     var end: String
     var allDay: Bool
     var htmlLink: String?
+    var calendarId: String?
+    var calendarName: String?
+    var backgroundColor: String?
+
+    var localDayKey: String {
+        if allDay { return String(start.prefix(10)) }
+        if let date = Self.parse(start) { return dateKey(date) }
+        return String(start.prefix(10))
+    }
+
+    var clockTime: String? {
+        if allDay { return nil }
+        guard let date = Self.parse(start) else { return nil }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter.string(from: date)
+    }
+
+    var durationMinutes: Int? {
+        if allDay { return nil }
+        guard let startDate = Self.parse(start) else { return nil }
+        guard let endDate = Self.parse(end) else { return 30 }
+        return max(15, Int(endDate.timeIntervalSince(startDate) / 60))
+    }
+
+    var startMinutes: Int? {
+        if allDay { return nil }
+        guard let date = Self.parse(start) else { return nil }
+        return Calendar.current.component(.hour, from: date) * 60 + Calendar.current.component(.minute, from: date)
+    }
+
+    var endMinutes: Int? {
+        if allDay { return nil }
+        guard let date = Self.parse(end) else { return startMinutes.map { $0 + (durationMinutes ?? 30) } }
+        return Calendar.current.component(.hour, from: date) * 60 + Calendar.current.component(.minute, from: date)
+    }
 
     var timeLabel: String {
         if allDay { return "All day" }

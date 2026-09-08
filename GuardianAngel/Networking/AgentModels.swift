@@ -44,6 +44,7 @@ struct AgentRoutine: Encodable {
     var time: String?
     var period: String?
     var durationMinutes: Int?
+    var location: String?
 }
 
 struct AgentTransaction: Encodable {
@@ -65,6 +66,7 @@ struct AgentEvent: Encodable {
     var end: String
     var location: String?
     var allDay: Bool
+    var calendarName: String?
 }
 
 struct AgentDaySchedule: Encodable {
@@ -79,6 +81,7 @@ struct AgentDayItem: Encodable {
     var time: String?
     var durationMinutes: Int?
     var kind: String
+    var location: String?
 }
 
 struct AgentGoal: Encodable {

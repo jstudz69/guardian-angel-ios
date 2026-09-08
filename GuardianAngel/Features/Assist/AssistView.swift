@@ -35,7 +35,9 @@ struct AssistView: View {
             .padding(.bottom, 10)
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
 
-            Text(calendar.isConnected ? "Last \(chat.analysisDays) days · calendar on" : "Last \(chat.analysisDays) days · connect calendar in Profile")
+            Text(calendar.isConnected
+                 ? "Last \(chat.analysisDays) days · \(calendar.selectedCalendars.isEmpty ? "calendar on" : "\(calendar.selectedCalendars.count) calendar\(calendar.selectedCalendars.count == 1 ? "" : "s")")"
+                 : "Last \(chat.analysisDays) days · connect calendar in Profile")
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .foregroundStyle(Theme.dim)
                 .frame(maxWidth: .infinity, alignment: .leading)

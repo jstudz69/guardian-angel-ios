@@ -4,6 +4,8 @@ import Foundation
 @Observable
 final class HealthMetricsStore {
     var summary: HealthCoachSummary?
+    var days: [HealthDay] = []
+    var workouts: [HealthWorkout] = []
     var lastError: String?
     var isLoading = false
     var isUploading = false
@@ -73,7 +75,13 @@ final class HealthMetricsStore {
     func refresh(api: APIClient) async {
         isLoading = true
         do {
-            summary = try await api.healthSummary()
+            async let summaryResult = api.healthSummary()
+            async let rangeResult = api.healthMetrics(from: addDays(dateKey(), -29), to: dateKey())
+            summary = try await summaryResult
+            if let range = try? await rangeResult {
+                days = range.days
+                workouts = range.workouts
+            }
         } catch {
             lastError = error.localizedDescription
         }

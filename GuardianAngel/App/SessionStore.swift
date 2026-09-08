@@ -22,10 +22,10 @@ final class SessionStore {
 
     init() {
         if let config = Self.cachedConfig(), let url = URL(string: config.url), !config.anonKey.isEmpty {
-            let supabase = SupabaseClient(supabaseURL: url, supabaseKey: config.anonKey)
+            let supabase = Self.makeClient(url: url, anonKey: config.anonKey)
             client = supabase
             isConfigured = true
-            if let session = supabase.auth.currentSession {
+            if let session = supabase.auth.currentSession, !session.isExpired {
                 apply(session: session)
             }
             isBootstrapping = false
@@ -45,7 +45,7 @@ final class SessionStore {
             }
             Self.cache(config)
             if client == nil {
-                client = SupabaseClient(supabaseURL: url, supabaseKey: config.anonKey)
+                client = Self.makeClient(url: url, anonKey: config.anonKey)
             }
             isConfigured = true
             if let client {
@@ -107,7 +107,16 @@ final class SessionStore {
         try await upsertProfile(name: name)
     }
 
+    private static func makeClient(url: URL, anonKey: String) -> SupabaseClient {
+        SupabaseClient(
+            supabaseURL: url,
+            supabaseKey: anonKey,
+            options: SupabaseClientOptions(auth: .init(emitLocalSessionAsInitialSession: true))
+        )
+    }
+
     private func apply(session: Session) {
+        if session.isExpired { return }
         userId = session.user.id.uuidString.lowercased()
         email = session.user.email ?? ""
         createdAt = session.user.createdAt.ISO8601Format()

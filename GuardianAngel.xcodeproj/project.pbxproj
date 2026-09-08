@@ -26,11 +26,15 @@
 		66A859FF13A2F12443119519 /* AgentModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B01251D13BCABE3467A81D6E /* AgentModels.swift */; };
 		69B681B3FE728CC598669CC9 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46470C9DACFD89187325443E /* HomeView.swift */; };
 		70529B3E270824F8F416F0E6 /* AssistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42DB76BC353B783EC1E3FF42 /* AssistView.swift */; };
+		778251B17203CECC2F019CD4 /* HealthReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D120B36AAACB9505953820 /* HealthReading.swift */; };
+		8A1F6D43E9C27B50A4D18F22 /* DayTimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C90E17A2D65F38C1E70A55 /* DayTimelineView.swift */; };
+		3F7D2A91C5E84B06D9A12E44 /* FocusEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E8A1C4B9D203F57A1B48C90 /* FocusEngine.swift */; };
 		7825F07055679568A35906B0 /* WellnessStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73EA30D31FFBC8B5441AEECB /* WellnessStore.swift */; };
 		8200996BCF4DA1D6341CA44A /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E319D36DD8A9E2BB01AD15C /* SessionStore.swift */; };
 		8B45FB6DA0E4DC7D6B6699D6 /* AgentChatStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65D88041144E938570396755 /* AgentChatStore.swift */; };
 		8D63B6AFF9CD7E6C7F36F1D6 /* CalendarStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 934DA73F4550446D2CC89EB2 /* CalendarStore.swift */; };
 		91884DFA4965D512CA54BBA7 /* DayPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0553F5683EAF8E3B4EEB736D /* DayPlan.swift */; };
+		2E84B1D90C7A4F338B16E2A0 /* HabitNotificationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C91F0A82B4E6D119A07C5E1 /* HabitNotificationStore.swift */; };
 		A17A6E31011C344742C6EFCB /* HabitsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2F77B899DC6C994B1614C82 /* HabitsView.swift */; };
 		BA96F8E1AD760EAF7867DC56 /* GuardianAngelApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAF434B47941CA7943D1E9EF /* GuardianAngelApp.swift */; };
 		BABB75E4F6506139A40067FE /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = BF11EC36A2C7F5B6F0B4B919 /* Assets.xcassets */; };
@@ -43,6 +47,9 @@
 
 /* Begin PBXFileReference section */
 		0553F5683EAF8E3B4EEB736D /* DayPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayPlan.swift; sourceTree = "<group>"; };
+		B4C90E17A2D65F38C1E70A55 /* DayTimelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayTimelineView.swift; sourceTree = "<group>"; };
+		6E8A1C4B9D203F57A1B48C90 /* FocusEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusEngine.swift; sourceTree = "<group>"; };
+		3C91F0A82B4E6D119A07C5E1 /* HabitNotificationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HabitNotificationStore.swift; sourceTree = "<group>"; };
 		106AEA0E91C8BF47B9F9E5C0 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		150CFA00F76A3028F3AA33D1 /* NightChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightChrome.swift; sourceTree = "<group>"; };
 		3395D9A1FFC7685462A896CD /* LoginView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginView.swift; sourceTree = "<group>"; };
@@ -58,7 +65,7 @@
 		73EA30D31FFBC8B5441AEECB /* WellnessStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WellnessStore.swift; sourceTree = "<group>"; };
 		7E319D36DD8A9E2BB01AD15C /* SessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionStore.swift; sourceTree = "<group>"; };
 		8424493BC9990135C33B66FE /* PlaidStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaidStore.swift; sourceTree = "<group>"; };
-		87018A991C568444D7EF68CA /* GuardianAngel.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = GuardianAngel.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		87018A991C568444D7EF68CA /* GuardianAngel.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GuardianAngel.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		88DA7B60133F1CC2C835FF27 /* ProfileView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileView.swift; sourceTree = "<group>"; };
 		9042F69F11575993B973CFED /* HealthMetricsStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthMetricsStore.swift; sourceTree = "<group>"; };
 		934DA73F4550446D2CC89EB2 /* CalendarStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarStore.swift; sourceTree = "<group>"; };
@@ -67,6 +74,7 @@
 		A07704C80DBCFB4DF54048AA /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		A11C7E351EE6EF73F244576C /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		A2F77B899DC6C994B1614C82 /* HabitsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HabitsView.swift; sourceTree = "<group>"; };
+		A7D120B36AAACB9505953820 /* HealthReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthReading.swift; sourceTree = "<group>"; };
 		A948B61A37B3F3CF2B31447E /* JournalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalView.swift; sourceTree = "<group>"; };
 		B01251D13BCABE3467A81D6E /* AgentModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentModels.swift; sourceTree = "<group>"; };
 		BF11EC36A2C7F5B6F0B4B919 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -205,8 +213,11 @@
 				934DA73F4550446D2CC89EB2 /* CalendarStore.swift */,
 				5F17364564AD671D9C4E6071 /* CoachContext.swift */,
 				0553F5683EAF8E3B4EEB736D /* DayPlan.swift */,
+				6E8A1C4B9D203F57A1B48C90 /* FocusEngine.swift */,
+				3C91F0A82B4E6D119A07C5E1 /* HabitNotificationStore.swift */,
 				E0534563549BB441A20B81A8 /* HealthKitSync.swift */,
 				9042F69F11575993B973CFED /* HealthMetricsStore.swift */,
+				A7D120B36AAACB9505953820 /* HealthReading.swift */,
 				A11C7E351EE6EF73F244576C /* Models.swift */,
 				8424493BC9990135C33B66FE /* PlaidStore.swift */,
 				73EA30D31FFBC8B5441AEECB /* WellnessStore.swift */,
@@ -218,6 +229,7 @@
 			isa = PBXGroup;
 			children = (
 				A2F77B899DC6C994B1614C82 /* HabitsView.swift */,
+				B4C90E17A2D65F38C1E70A55 /* DayTimelineView.swift */,
 			);
 			path = Habits;
 			sourceTree = "<group>";
@@ -305,8 +317,6 @@
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
-				TargetAttributes = {
-				};
 			};
 			buildConfigurationList = 191A8634E55465002BB332FF /* Build configuration list for PBXProject "GuardianAngel" */;
 			developmentRegion = en;
@@ -356,12 +366,16 @@
 				8D63B6AFF9CD7E6C7F36F1D6 /* CalendarStore.swift in Sources */,
 				5B1ADF9001F9946A8080C865 /* CoachContext.swift in Sources */,
 				91884DFA4965D512CA54BBA7 /* DayPlan.swift in Sources */,
+				8A1F6D43E9C27B50A4D18F22 /* DayTimelineView.swift in Sources */,
+				3F7D2A91C5E84B06D9A12E44 /* FocusEngine.swift in Sources */,
 				6185BEEAE4F958E265FC9BA0 /* FinanceView.swift in Sources */,
 				149BAE7E180C2AA8671691FE /* FoodView.swift in Sources */,
 				BA96F8E1AD760EAF7867DC56 /* GuardianAngelApp.swift in Sources */,
+				2E84B1D90C7A4F338B16E2A0 /* HabitNotificationStore.swift in Sources */,
 				A17A6E31011C344742C6EFCB /* HabitsView.swift in Sources */,
 				CCFD1A0E80E4B4C7076D4D28 /* HealthKitSync.swift in Sources */,
 				C023D479A0DC400B50091D63 /* HealthMetricsStore.swift in Sources */,
+				778251B17203CECC2F019CD4 /* HealthReading.swift in Sources */,
 				F2B5B8509217A132B558C863 /* HealthView.swift in Sources */,
 				69B681B3FE728CC598669CC9 /* HomeView.swift in Sources */,
 				5EBE87A87CEFDC8F43C58FDC /* JournalView.swift in Sources */,
@@ -455,6 +469,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = GuardianAngel/Resources/GuardianAngel.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = 29U5PUZDUX;
 				ENABLE_DEBUG_DYLIB = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = GuardianAngel/Resources/Info.plist;
@@ -480,6 +495,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = GuardianAngel/Resources/GuardianAngel.entitlements;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
+				DEVELOPMENT_TEAM = 29U5PUZDUX;
 				ENABLE_DEBUG_DYLIB = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = GuardianAngel/Resources/Info.plist;

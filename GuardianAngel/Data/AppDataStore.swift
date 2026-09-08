@@ -59,6 +59,7 @@ final class AppDataStore {
                 goals: g.map(\.model),
                 foodLogs: f.map(\.model)
             )
+            await prunePlanActivities()
         } catch {
             lastError = error.localizedDescription
         }
@@ -187,7 +188,8 @@ final class AppDataStore {
         time: String? = nil,
         durationMinutes: Int? = nil,
         repeat pattern: RepeatPattern = .none,
-        note: String? = nil
+        note: String? = nil,
+        location: String? = nil
     ) async {
         let activity = ActivityItem(
             id: newId(),
@@ -200,6 +202,7 @@ final class AppDataStore {
             time: time,
             durationMinutes: durationMinutes,
             period: periodFromTime(time),
+            location: cleanedLocation(location),
             bucket: "scheduled",
             createdAt: ISO8601DateFormatter().string(from: Date())
         )
@@ -225,6 +228,7 @@ final class AppDataStore {
             var time: String?
             var duration_minutes: Int?
             var period: String?
+            var location: String?
             var bucket: String
             var created_at: String
         }
@@ -241,6 +245,7 @@ final class AppDataStore {
                 time: activity.time,
                 duration_minutes: activity.durationMinutes,
                 period: activity.period,
+                location: activity.location,
                 bucket: activity.bucket,
                 created_at: activity.createdAt
             )
@@ -279,7 +284,8 @@ final class AppDataStore {
         time: String? = nil,
         durationMinutes: Int? = nil,
         period: String? = nil,
-        note: String? = nil
+        note: String? = nil,
+        location: String? = nil
     ) async {
         let habit = Habit(
             id: newId(),
@@ -292,6 +298,7 @@ final class AppDataStore {
             time: time,
             durationMinutes: durationMinutes,
             period: period ?? periodFromTime(time),
+            location: cleanedLocation(location),
             createdAt: ISO8601DateFormatter().string(from: Date())
         )
         await upsertHabit(habit)
@@ -316,6 +323,7 @@ final class AppDataStore {
             var time: String?
             var duration_minutes: Int?
             var period: String?
+            var location: String?
             var created_at: String?
         }
         try? await client.from("habits").upsert(
@@ -331,6 +339,7 @@ final class AppDataStore {
                 time: habit.time,
                 duration_minutes: habit.durationMinutes,
                 period: habit.period,
+                location: habit.location,
                 created_at: habit.createdAt
             )
         ).execute()
@@ -348,6 +357,7 @@ final class AppDataStore {
             kind: "routine",
             title: habit.name,
             time: habit.time,
+            location: habit.location,
             completed: data.dayCompletions.contains { $0.kind == "routine" && $0.refId == habit.id && $0.date == date }
         )
         if !item.completed {
@@ -356,24 +366,82 @@ final class AppDataStore {
     }
 
     func applyDayPlan(intensity: String, date: String, events: [CalendarEvent], health: HealthCoachSummary?) async {
-        let stale = data.activities.filter { DayPlanEngine.isPlanActivity($0, date: date) }
-        await removeActivities(ids: stale.map(\.id))
-        let built = DayPlanEngine.build(intensity: intensity, date: date, data: data, events: events, health: health)
-        for activity in built.activities {
-            await upsertActivity(activity)
-        }
-        appliedPlans[date] = built.applied
+        await prunePlanActivities()
+        let built = await DayPlanEngine.build(intensity: intensity, date: date, data: data, events: events, health: health)
+        appliedPlans[date] = built
         persistAppliedPlans()
     }
 
+    private func prunePlanActivities() async {
+        let stale = data.activities.filter { DayPlanEngine.isPlanGenerated($0) }
+        await removeActivities(ids: stale.map(\.id))
+    }
+
     func toggleDayItem(_ item: DayItem, date: String) async {
-        guard let client, let userId else { return }
-        if let existing = data.dayCompletions.first(where: { $0.kind == item.kind && $0.refId == item.id && $0.date == date }) {
-            data.dayCompletions.removeAll { $0.id == existing.id }
-            try? await client.from("day_completions").delete().eq("user_id", value: userId).eq("id", value: existing.id).execute()
+        guard item.completable else { return }
+        guard client != nil, userId != nil else { return }
+        if item.kind == "focus" {
+            await toggleFocusSprint(item, date: date)
             return
         }
-        let completion = DayCompletion(id: newId(), kind: item.kind, refId: item.id, date: date)
+        if let existing = data.dayCompletions.first(where: { $0.kind == item.kind && $0.refId == item.id && $0.date == date }) {
+            await removeCompletion(existing)
+            return
+        }
+        await addCompletion(kind: item.kind, refId: item.id, date: date)
+    }
+
+    private func toggleFocusSprint(_ item: DayItem, date: String) async {
+        guard let parentId = item.parentId, let parentKind = item.parentKind, let total = item.sprintTotal, total > 0 else {
+            if let existing = data.dayCompletions.first(where: { $0.kind == item.kind && $0.refId == item.id && $0.date == date }) {
+                await removeCompletion(existing)
+            } else {
+                await addCompletion(kind: item.kind, refId: item.id, date: date)
+            }
+            return
+        }
+        if let existing = data.dayCompletions.first(where: { $0.kind == "focus" && $0.refId == item.id && $0.date == date }) {
+            await removeCompletion(existing)
+            await syncFocusParent(item, date: date)
+            return
+        }
+        if let parent = data.dayCompletions.first(where: { $0.kind == parentKind && $0.refId == parentId && $0.date == date }) {
+            await removeCompletion(parent)
+            for index in 1 ... total {
+                let sprintId = "\(parentId):focus:\(index)"
+                guard sprintId != item.id else { continue }
+                if !data.dayCompletions.contains(where: { $0.kind == "focus" && $0.refId == sprintId && $0.date == date }) {
+                    await addCompletion(kind: "focus", refId: sprintId, date: date)
+                }
+            }
+            return
+        }
+        await addCompletion(kind: "focus", refId: item.id, date: date)
+        await syncFocusParent(item, date: date)
+    }
+
+    private func syncFocusParent(_ item: DayItem, date: String) async {
+        guard item.kind == "focus",
+              let parentId = item.parentId,
+              let parentKind = item.parentKind,
+              let total = item.sprintTotal,
+              total > 0
+        else { return }
+        let prefix = "\(parentId):focus:"
+        let done = data.dayCompletions.filter { $0.kind == "focus" && $0.date == date && $0.refId.hasPrefix(prefix) }.count
+        if let existing = data.dayCompletions.first(where: { $0.kind == parentKind && $0.refId == parentId && $0.date == date }) {
+            if done < total {
+                await removeCompletion(existing)
+            }
+            return
+        }
+        guard done >= total else { return }
+        await addCompletion(kind: parentKind, refId: parentId, date: date)
+    }
+
+    private func addCompletion(kind: String, refId: String, date: String) async {
+        guard let client, let userId else { return }
+        let completion = DayCompletion(id: newId(), kind: kind, refId: refId, date: date)
         data.dayCompletions.append(completion)
         struct Write: Encodable {
             var user_id: String
@@ -385,6 +453,12 @@ final class AppDataStore {
         try? await client.from("day_completions").upsert(
             Write(user_id: userId, id: completion.id, kind: completion.kind, ref_id: completion.refId, date: completion.date)
         ).execute()
+    }
+
+    private func removeCompletion(_ existing: DayCompletion) async {
+        guard let client, let userId else { return }
+        data.dayCompletions.removeAll { $0.id == existing.id }
+        try? await client.from("day_completions").delete().eq("user_id", value: userId).eq("id", value: existing.id).execute()
     }
 
     func addFood(_ log: FoodLog) async {
@@ -490,6 +564,11 @@ private func periodFromTime(_ time: String?) -> String? {
     return "evening"
 }
 
+private func cleanedLocation(_ location: String?) -> String? {
+    let trimmed = location?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return trimmed.isEmpty ? nil : trimmed
+}
+
 private struct FlexID: Decodable {
     var value: String
     init(from decoder: Decoder) throws {
@@ -574,9 +653,10 @@ private struct HabitRow: Decodable {
     var time: String?
     var durationMinutes: Int?
     var period: String?
+    var location: String?
     var createdAt: String?
     enum CodingKeys: String, CodingKey {
-        case id, name, type, note, time, period
+        case id, name, type, note, time, period, location
         case `repeat`
         case repeatWeekday = "repeat_weekday"
         case repeatWeekdays = "repeat_weekdays"
@@ -595,6 +675,7 @@ private struct HabitRow: Decodable {
             time: time,
             durationMinutes: durationMinutes,
             period: period,
+            location: location,
             createdAt: createdAt
         )
     }
@@ -611,10 +692,11 @@ private struct ActivityRow: Decodable {
     var time: String?
     var durationMinutes: Int?
     var period: String?
+    var location: String?
     var bucket: String?
     var createdAt: String
     enum CodingKeys: String, CodingKey {
-        case id, title, note, time, period, bucket
+        case id, title, note, time, period, location, bucket
         case dueDate = "due_date"
         case `repeat`
         case repeatWeekday = "repeat_weekday"
@@ -634,6 +716,7 @@ private struct ActivityRow: Decodable {
             time: time,
             durationMinutes: durationMinutes,
             period: period,
+            location: location,
             bucket: bucket ?? "scheduled",
             createdAt: createdAt
         )

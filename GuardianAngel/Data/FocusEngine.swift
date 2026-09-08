@@ -1,0 +1,209 @@
+import Foundation
+
+struct FocusSettings: Hashable, Codable {
+    var focusMinutes: Int
+    var restMinutes: Int
+    var breakEverySprints: Int?
+    var breakMinutes: Int?
+
+    static let pomodoro = FocusSettings(focusMinutes: 25, restMinutes: 5, breakEverySprints: nil, breakMinutes: nil)
+
+    var marker: String {
+        var body = "\(focusMinutes),\(restMinutes)"
+        if let every = breakEverySprints, let minutes = breakMinutes, every > 0, minutes > 0 {
+            body += ";\(every)x\(minutes)"
+        }
+        return "[focus:\(body)]"
+    }
+
+    static func parse(from note: String?) -> FocusSettings? {
+        guard let note, let start = note.range(of: "[focus:") else { return nil }
+        guard let end = note[start.lowerBound...].firstIndex(of: "]") else { return nil }
+        let inner = String(note[note.index(start.lowerBound, offsetBy: 7) ..< end])
+        let parts = inner.split(separator: ";", omittingEmptySubsequences: false)
+        guard let times = parts.first else { return nil }
+        let pair = times.split(separator: ",")
+        guard pair.count >= 2, let focus = Int(pair[0]), let rest = Int(pair[1]) else { return nil }
+        var every: Int?
+        var brk: Int?
+        if parts.count > 1 {
+            let breakParts = parts[1].split(separator: "x")
+            if breakParts.count == 2 {
+                every = Int(breakParts[0])
+                brk = Int(breakParts[1])
+            }
+        }
+        return FocusSettings(
+            focusMinutes: max(10, min(focus, 90)),
+            restMinutes: max(0, min(rest, 30)),
+            breakEverySprints: every.map { max(1, $0) },
+            breakMinutes: brk.map { max(5, $0) }
+        )
+    }
+
+    static func stripped(_ note: String?) -> String? {
+        guard var note, let start = note.range(of: "[focus:") else {
+            let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return trimmed.isEmpty ? nil : note
+        }
+        guard let end = note[start.lowerBound...].firstIndex(of: "]") else { return note }
+        note.removeSubrange(start.lowerBound ... end)
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    static func embed(_ settings: FocusSettings?, into note: String?) -> String? {
+        let user = stripped(note)
+        guard let settings else { return user }
+        if let user, !user.isEmpty { return "\(settings.marker) \(user)" }
+        return settings.marker
+    }
+}
+
+struct FocusBlock: Identifiable, Equatable {
+    enum Kind: String {
+        case focus, rest, `break`
+    }
+
+    var id: String
+    var kind: Kind
+    var title: String
+    var time: String
+    var minutes: Int
+    var sprintIndex: Int
+}
+
+enum FocusEngine {
+    static let defaultWindowMinutes = 120
+    static let minimumFocusMinutes = 10
+
+    static func blocks(
+        title: String,
+        parentId: String,
+        startClock: String,
+        durationMinutes: Int,
+        settings: FocusSettings,
+        events: [CalendarEvent],
+        date: String
+    ) -> [FocusBlock] {
+        guard let start = minutesFromClock(startClock) else { return [] }
+        let windowEnd = start + max(minimumFocusMinutes, durationMinutes)
+        let busy = busyWindows(events, date: date, window: (start, windowEnd))
+        let gaps = freeGaps(in: (start, windowEnd), subtracting: busy)
+        return fill(gaps: gaps, title: title, parentId: parentId, settings: settings)
+    }
+
+    private static func fill(
+        gaps: [(Int, Int)],
+        title: String,
+        parentId: String,
+        settings: FocusSettings
+    ) -> [FocusBlock] {
+        var blocks: [FocusBlock] = []
+        var sprints = 0
+        var needLongBreak = false
+        var lastEnd: Int?
+
+        func emit(_ kind: FocusBlock.Kind, start: Int, minutes: Int, sprint: Int) {
+            let suffix: String
+            switch kind {
+            case .focus: suffix = "focus"
+            case .rest: suffix = "rest"
+            case .break: suffix = "break"
+            }
+            let label: String
+            switch kind {
+            case .focus: label = title
+            case .rest: label = "Rest"
+            case .break: label = "Break"
+            }
+            blocks.append(
+                FocusBlock(
+                    id: "\(parentId):\(suffix):\(sprint)",
+                    kind: kind,
+                    title: label,
+                    time: clockFromMinutes(start),
+                    minutes: minutes,
+                    sprintIndex: sprint
+                )
+            )
+        }
+
+        for gap in gaps {
+            var cursor = gap.0
+            if needLongBreak, let brk = settings.breakMinutes, let lastEnd {
+                if gap.0 - lastEnd >= brk {
+                    needLongBreak = false
+                }
+            }
+
+            while cursor < gap.1 {
+                let remaining = gap.1 - cursor
+                if needLongBreak, let brk = settings.breakMinutes {
+                    if remaining >= brk {
+                        emit(.break, start: cursor, minutes: brk, sprint: max(sprints, 1))
+                        cursor += brk
+                        lastEnd = cursor
+                        needLongBreak = false
+                        continue
+                    }
+                    break
+                }
+
+                let focusLen = min(settings.focusMinutes, remaining)
+                if focusLen < minimumFocusMinutes { break }
+
+                sprints += 1
+                emit(.focus, start: cursor, minutes: focusLen, sprint: sprints)
+                cursor += focusLen
+                lastEnd = cursor
+
+                if let every = settings.breakEverySprints, every > 0, (settings.breakMinutes ?? 0) > 0, sprints % every == 0 {
+                    needLongBreak = true
+                }
+
+                let after = gap.1 - cursor
+                if after <= 0 { break }
+                if needLongBreak { continue }
+
+                let restLen = min(settings.restMinutes, after)
+                if restLen >= 3, settings.restMinutes > 0 {
+                    emit(.rest, start: cursor, minutes: restLen, sprint: sprints)
+                    cursor += restLen
+                    lastEnd = cursor
+                }
+            }
+        }
+
+        return blocks
+    }
+
+    private static func busyWindows(_ events: [CalendarEvent], date: String, window: (Int, Int)) -> [(Int, Int)] {
+        events.compactMap { event in
+            guard event.localDayKey == date, !event.allDay else { return nil }
+            guard let start = event.startMinutes, let end = event.endMinutes else { return nil }
+            let clipped = (max(start, window.0), min(max(start + 15, end), window.1))
+            guard clipped.0 < clipped.1 else { return nil }
+            return clipped
+        }
+    }
+
+    private static func freeGaps(in window: (Int, Int), subtracting busy: [(Int, Int)]) -> [(Int, Int)] {
+        var merged: [(Int, Int)] = []
+        for interval in busy.sorted(by: { $0.0 < $1.0 }) {
+            if let last = merged.last, interval.0 <= last.1 {
+                merged[merged.count - 1].1 = max(last.1, interval.1)
+            } else {
+                merged.append(interval)
+            }
+        }
+        var gaps: [(Int, Int)] = []
+        var cursor = window.0
+        for interval in merged {
+            if interval.0 > cursor { gaps.append((cursor, interval.0)) }
+            cursor = max(cursor, interval.1)
+        }
+        if cursor < window.1 { gaps.append((cursor, window.1)) }
+        return gaps
+    }
+}

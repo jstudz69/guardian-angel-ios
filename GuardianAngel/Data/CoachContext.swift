@@ -94,7 +94,7 @@ enum CoachContext {
             monthKey: String(dateKey().prefix(7)),
             budgets: data.budgets.map { AgentBudget(category: $0.category, monthlyLimit: $0.monthlyLimit, note: $0.note) },
             routines: data.habits.map {
-                AgentRoutine(name: $0.name, repeat: $0.repeat.rawValue, repeatWeekday: $0.repeatWeekday, time: $0.time, period: $0.period, durationMinutes: $0.durationMinutes)
+                AgentRoutine(name: $0.name, repeat: $0.repeat.rawValue, repeatWeekday: $0.repeatWeekday, time: $0.time, period: $0.period, durationMinutes: $0.durationMinutes, location: $0.location)
             },
             recentTransactions: recentSource.map {
                 AgentTransaction(description: $0.name, amount: $0.amount, category: $0.category, isIncome: $0.isIncome, date: $0.date)
@@ -104,11 +104,18 @@ enum CoachContext {
             supportedActions: supportedActions,
             calendarConnected: calendarConnected,
             upcomingEvents: events.prefix(20).map {
-                AgentEvent(summary: $0.summary, start: $0.start, end: $0.end, location: $0.location, allDay: $0.allDay)
+                AgentEvent(
+                    summary: $0.summary,
+                    start: $0.start,
+                    end: $0.end,
+                    location: $0.location,
+                    allDay: $0.allDay,
+                    calendarName: $0.calendarName
+                )
             },
             health: health,
-            todaySchedule: daySchedule(data, date: dateKey(), applied: appliedPlans[dateKey()]),
-            tomorrowSchedule: daySchedule(data, date: addDays(dateKey(), 1), applied: appliedPlans[addDays(dateKey(), 1)]),
+            todaySchedule: daySchedule(data, date: dateKey(), applied: appliedPlans[dateKey()], events: events),
+            tomorrowSchedule: daySchedule(data, date: addDays(dateKey(), 1), applied: appliedPlans[addDays(dateKey(), 1)], events: events),
             financeAnalysis: AgentFinanceAnalysis(
                 analysisDays: analysisDays,
                 periodLabel: "Last \(analysisDays) days",
@@ -364,11 +371,19 @@ enum CoachContext {
         return (query, meal)
     }
 
-    private static func daySchedule(_ data: AppData, date: String, applied: AppliedDayPlan?) -> AgentDaySchedule {
-        let items = buildMyDayItems(from: data, date: date).map { item in
-            let duration = data.habits.first { $0.id == item.id }?.durationMinutes
-                ?? data.activities.first { $0.id == item.id }?.durationMinutes
-            return AgentDayItem(title: item.title, time: item.time, durationMinutes: duration, kind: item.kind)
+    private static func daySchedule(_ data: AppData, date: String, applied: AppliedDayPlan?, events: [CalendarEvent]) -> AgentDaySchedule {
+        let items = buildMyDayItems(from: data, date: date, plan: applied, events: events).map { item in
+            AgentDayItem(
+                title: item.title,
+                time: item.time,
+                durationMinutes: item.durationMinutes
+                    ?? data.habits.first { $0.id == item.id }?.durationMinutes
+                    ?? data.activities.first { $0.id == item.id }?.durationMinutes
+                    ?? applied?.blocks.first { $0.id == item.id }?.minutes
+                    ?? events.first { $0.id == item.id }?.durationMinutes,
+                kind: item.kind,
+                location: item.location
+            )
         }
         let goals = data.goals.filter { !$0.completed }.prefix(8).map { goal in
             AgentGoal(title: goal.title, progress: goal.targetValue.map { "\(Int(goal.currentValue))/\(Int($0))" })
@@ -479,4 +494,22 @@ struct AppliedDayPlan: Codable, Equatable {
     var intensity: String
     var restMinutes: Int
     var goalMinutes: Int
+    var blocks: [DayPlanBlock]
+
+    init(date: String, intensity: String, restMinutes: Int, goalMinutes: Int, blocks: [DayPlanBlock] = []) {
+        self.date = date
+        self.intensity = intensity
+        self.restMinutes = restMinutes
+        self.goalMinutes = goalMinutes
+        self.blocks = blocks
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = try c.decode(String.self, forKey: .date)
+        intensity = try c.decode(String.self, forKey: .intensity)
+        restMinutes = try c.decode(Int.self, forKey: .restMinutes)
+        goalMinutes = try c.decode(Int.self, forKey: .goalMinutes)
+        blocks = try c.decodeIfPresent([DayPlanBlock].self, forKey: .blocks) ?? []
+    }
 }

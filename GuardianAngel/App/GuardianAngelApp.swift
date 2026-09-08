@@ -10,6 +10,11 @@ struct GuardianAngelApp: App {
     @State private var wellness = WellnessStore()
     @State private var chat = AgentChatStore()
     @State private var plaid = PlaidStore()
+    @State private var notifications = HabitNotificationStore()
+
+    init() {
+        HabitNotificationStore.installDelegate()
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -21,6 +26,7 @@ struct GuardianAngelApp: App {
                 .environment(wellness)
                 .environment(chat)
                 .environment(plaid)
+                .environment(notifications)
                 .preferredColorScheme(.dark)
                 .task {
                     await session.bootstrap()
@@ -32,7 +38,19 @@ struct GuardianAngelApp: App {
                 }
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active, session.isSignedIn else { return }
-                    Task { await health.handleForeground(api: session.api) }
+                    Task {
+                        await health.handleForeground(api: session.api)
+                        await notifications.sync(data: appData.data, plans: appData.appliedPlans, events: calendar.events)
+                    }
+                }
+                .onChange(of: appData.data) { _, data in
+                    notifications.scheduleSync(data: data, plans: appData.appliedPlans, events: calendar.events)
+                }
+                .onChange(of: appData.appliedPlans) { _, plans in
+                    notifications.scheduleSync(data: appData.data, plans: plans, events: calendar.events)
+                }
+                .onChange(of: calendar.events) { _, events in
+                    notifications.scheduleSync(data: appData.data, plans: appData.appliedPlans, events: events)
                 }
         }
     }
@@ -44,7 +62,7 @@ struct GuardianAngelApp: App {
         calendar.restore()
         wellness.attach(userId: session.userId)
         if session.isSignedIn {
-            await calendar.refreshEvents(api: session.api)
+            await calendar.refresh(api: session.api)
             await health.startLive(api: session.api)
             await plaid.refresh(api: session.api)
             await wellness.refresh(
@@ -54,9 +72,11 @@ struct GuardianAngelApp: App {
                 bankLinked: plaid.isConnected,
                 plaidTransactions: plaid.transactions
             )
+            await notifications.sync(data: appData.data, plans: appData.appliedPlans, events: calendar.events)
         } else {
             health.stopLive()
             chat.reset()
+            await notifications.cancelAll()
         }
     }
 }

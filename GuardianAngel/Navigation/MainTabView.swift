@@ -32,6 +32,9 @@ struct MainTabView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .openHabitsTab)) { _ in
+            tab = .habits
+        }
     }
 
     @ViewBuilder
