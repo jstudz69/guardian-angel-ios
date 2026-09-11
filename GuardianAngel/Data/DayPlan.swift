@@ -42,7 +42,8 @@ enum DayPlanEngine {
         let anchors = timedAnchors(data: data, events: events, date: date)
         let commutes = await commuteSlots(between: anchors)
         var busy = busyWindows(events, date: date)
-        busy.append(contentsOf: anchors.map { ($0.start, $0.end) })
+        // Lunch/Rest keep preferred times inside focus-optimized work; sprints skip those breaks.
+        busy.append(contentsOf: anchors.filter { !$0.focusWork }.map { ($0.start, $0.end) })
         busy.append(contentsOf: commutes.map { ($0.start, $0.end) })
         busy.sort { $0.0 < $1.0 }
 
@@ -61,10 +62,26 @@ enum DayPlanEngine {
             place("Lunch", preferred: 12 * 60 + 30, minutes: 30)
         }
         place("Rest", preferred: 14 * 60, minutes: rest)
-        if let goalTitle = data.goals.first(where: { !$0.completed })?.title {
-            place("Work on \(goalTitle)", preferred: resolved == "recovery" ? 10 * 60 : 16 * 60, minutes: goal)
-        } else {
+        busy.append(contentsOf: anchors.filter(\.focusWork).map { ($0.start, $0.end) })
+        busy.sort { $0.0 < $1.0 }
+
+        let activeGoals = data.goals.filter { !$0.completed }
+        let coverage = goalCoverage(from: data, date: date, goals: activeGoals)
+        let preferredGoal = resolved == "recovery" ? 10 * 60 : 16 * 60
+        var placedGoal = 0
+        if activeGoals.isEmpty {
             place("Deep work", preferred: 16 * 60, minutes: goal)
+            placedGoal = goal
+        } else {
+            for item in activeGoals {
+                let covered = coverage[item.id] ?? 0
+                let extra = goal - covered
+                if extra < 15 { continue }
+                let title = covered > 0 ? "More time on \(item.title)" : "Work on \(item.title)"
+                place(title, preferred: preferredGoal, minutes: extra)
+                placedGoal = extra
+                break
+            }
         }
         if resolved != "recovery" {
             place("Wrap the day", preferred: 20 * 60, minutes: 20)
@@ -75,7 +92,14 @@ enum DayPlanEngine {
             .map { slot in
                 DayPlanBlock(id: newId(), title: slot.title, time: slot.time, minutes: slot.minutes, location: slot.location)
             }
-        return AppliedDayPlan(date: date, intensity: resolved, restMinutes: rest, goalMinutes: goal, blocks: blocks)
+        let coveredGoal = coverage.values.reduce(0, +)
+        return AppliedDayPlan(
+            date: date,
+            intensity: resolved,
+            restMinutes: rest,
+            goalMinutes: max(goal, coveredGoal + placedGoal),
+            blocks: blocks
+        )
     }
 
     private struct Anchor {
@@ -83,6 +107,49 @@ enum DayPlanEngine {
         var start: Int
         var end: Int
         var location: String?
+        var focusWork: Bool = false
+    }
+
+    private static func goalCoverage(from data: AppData, date: String, goals: [Goal]) -> [String: Int] {
+        guard !goals.isEmpty else { return [:] }
+        var minutes: [String: Int] = [:]
+        func credit(_ goalId: String?, title: String, duration: Int?, times: Int?) {
+            guard let id = resolvedGoalId(explicit: goalId, title: title, goals: goals) else { return }
+            let block = max(15, duration ?? 30)
+            let repeats = max(1, times ?? 1)
+            minutes[id, default: 0] += block * repeats
+        }
+        for habit in data.habits where habit.type != .negative && matchesSchedule(
+            repeat: habit.repeat,
+            date: date,
+            weekdayTarget: habit.repeatWeekday,
+            weekdays: habit.repeatWeekdays,
+            dueDate: nil
+        ) {
+            credit(habit.goalId, title: habit.name, duration: habit.durationMinutes ?? habit.targetMinutesPerDay, times: habit.timesPerDay)
+        }
+        for activity in data.activities where !isPlanGenerated(activity) && activity.bucket != "someday" && matchesSchedule(
+            repeat: activity.repeat,
+            date: date,
+            weekdayTarget: activity.repeatWeekday,
+            weekdays: activity.repeatWeekdays,
+            dueDate: activity.dueDate
+        ) {
+            credit(activity.goalId, title: activity.title, duration: activity.durationMinutes, times: activity.timesPerDay)
+        }
+        return minutes
+    }
+
+    private static func resolvedGoalId(explicit: String?, title: String, goals: [Goal]) -> String? {
+        if let explicit, goals.contains(where: { $0.id == explicit }) { return explicit }
+        let needle = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !needle.isEmpty else { return nil }
+        if let exact = goals.first(where: {
+            $0.title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == needle
+        }) {
+            return exact.id
+        }
+        return nil
     }
 
     private static func timedAnchors(data: AppData, events: [CalendarEvent], date: String) -> [Anchor] {
@@ -102,7 +169,15 @@ enum DayPlanEngine {
         ) {
             guard let start = minutesFromClock(habit.time) else { continue }
             let duration = max(15, habit.durationMinutes ?? 30)
-            anchors.append(Anchor(title: habit.name, start: start, end: start + duration, location: cleaned(habit.location)))
+            anchors.append(
+                Anchor(
+                    title: habit.name,
+                    start: start,
+                    end: start + duration,
+                    location: cleaned(habit.location),
+                    focusWork: habit.focusSettings != nil
+                )
+            )
         }
         for activity in data.activities where !isPlanGenerated(activity) && activity.bucket != "someday" && matchesSchedule(
             repeat: activity.repeat,
@@ -113,7 +188,15 @@ enum DayPlanEngine {
         ) {
             guard let start = minutesFromClock(activity.time) else { continue }
             let duration = max(15, activity.durationMinutes ?? 30)
-            anchors.append(Anchor(title: activity.title, start: start, end: start + duration, location: cleaned(activity.location)))
+            anchors.append(
+                Anchor(
+                    title: activity.title,
+                    start: start,
+                    end: start + duration,
+                    location: cleaned(activity.location),
+                    focusWork: activity.focusSettings != nil
+                )
+            )
         }
         return anchors.sorted { $0.start < $1.start }
     }

@@ -231,6 +231,12 @@ final class AppDataStore {
             var location: String?
             var bucket: String
             var created_at: String
+            var times_per_day: Int?
+            var reminder: String?
+            var subtasks: [Subtask]
+            var tags: [String]
+            var priority: String
+            var goal_id: String?
         }
         try? await client.from("activities").upsert(
             Write(
@@ -247,9 +253,30 @@ final class AppDataStore {
                 period: activity.period,
                 location: activity.location,
                 bucket: activity.bucket,
-                created_at: activity.createdAt
+                created_at: activity.createdAt,
+                times_per_day: activity.timesPerDay,
+                reminder: activity.reminder,
+                subtasks: activity.subtasks,
+                tags: activity.tags,
+                priority: activity.priority.rawValue,
+                goal_id: activity.goalId
             )
         ).execute()
+    }
+
+    func deleteActivity(id: String) async {
+        guard let client, let userId else { return }
+        data.activities.removeAll { $0.id == id }
+        let stale = data.dayCompletions.filter {
+            ($0.kind == "activity" && $0.refId == id) || $0.refId.hasPrefix("\(id):")
+        }
+        data.dayCompletions.removeAll { completion in
+            stale.contains(where: { $0.id == completion.id })
+        }
+        try? await client.from("activities").delete().eq("user_id", value: userId).eq("id", value: id).execute()
+        for completion in stale {
+            try? await client.from("day_completions").delete().eq("user_id", value: userId).eq("id", value: completion.id).execute()
+        }
     }
 
     func removeActivities(ids: [String]) async {
@@ -261,19 +288,107 @@ final class AppDataStore {
     }
 
     func addGoal(title: String) async {
+        await upsertGoal(
+            Goal(
+                id: newId(),
+                title: title,
+                currentValue: 0,
+                targetValue: nil,
+                completed: false,
+                source: "behavior",
+                startDate: dateKey(),
+                startingValue: 0,
+                createdAt: ISO8601DateFormatter().string(from: Date())
+            )
+        )
+    }
+
+    func upsertGoal(_ goal: Goal) async {
         guard let client, let userId else { return }
-        let goal = Goal(id: newId(), title: title, currentValue: 0, targetValue: nil, completed: false)
-        data.goals.insert(goal, at: 0)
+        if data.goals.contains(where: { $0.id == goal.id }) {
+            data.goals = data.goals.map { $0.id == goal.id ? goal : $0 }
+        } else {
+            data.goals.insert(goal, at: 0)
+        }
         struct Write: Encodable {
             var user_id: String
             var id: String
             var title: String
+            var description: String?
+            var source: String
+            var target_value: Double?
             var current_value: Double
+            var unit: String?
+            var due_date: String?
+            var start_date: String?
+            var starting_value: Double?
+            var project: String?
+            var reflection: GoalReflection?
             var completed: Bool
+            var created_at: String
+            var image_color: String?
         }
         try? await client.from("goals").upsert(
-            Write(user_id: userId, id: goal.id, title: goal.title, current_value: 0, completed: false)
+            Write(
+                user_id: userId,
+                id: goal.id,
+                title: goal.title,
+                description: goal.description,
+                source: goal.source.isEmpty ? "behavior" : goal.source,
+                target_value: goal.targetValue,
+                current_value: goal.currentValue,
+                unit: goal.unit,
+                due_date: goal.dueDate,
+                start_date: goal.startDate,
+                starting_value: goal.startingValue,
+                project: goal.project,
+                reflection: goal.reflection,
+                completed: goal.completed,
+                created_at: goal.createdAt.isEmpty ? ISO8601DateFormatter().string(from: Date()) : goal.createdAt,
+                image_color: goal.imageColor
+            )
         ).execute()
+    }
+
+    func deleteGoal(id: String) async {
+        guard let client, let userId else { return }
+        let linkedActivities = data.activities.filter { $0.goalId == id }.map(\.id)
+        let linkedHabits = data.habits.filter { $0.goalId == id }.map(\.id)
+        data.goals.removeAll { $0.id == id }
+        data.activities = data.activities.map { activity in
+            guard activity.goalId == id else { return activity }
+            var next = activity
+            next.goalId = nil
+            return next
+        }
+        data.habits = data.habits.map { habit in
+            guard habit.goalId == id else { return habit }
+            var next = habit
+            next.goalId = nil
+            return next
+        }
+        try? await client.from("goals").delete().eq("user_id", value: userId).eq("id", value: id).execute()
+        for activityId in linkedActivities {
+            if let activity = data.activities.first(where: { $0.id == activityId }) {
+                await upsertActivity(activity)
+            }
+        }
+        for habitId in linkedHabits {
+            if let habit = data.habits.first(where: { $0.id == habitId }) {
+                await upsertHabit(habit)
+            }
+        }
+    }
+
+    func toggleActivityComplete(_ activity: ActivityItem) async {
+        let existing = data.dayCompletions.filter { $0.kind == "activity" && $0.refId == activity.id }
+        if existing.isEmpty {
+            await addCompletion(kind: "activity", refId: activity.id, date: activity.dueDate ?? dateKey())
+        } else {
+            for completion in existing {
+                await removeCompletion(completion)
+            }
+        }
     }
 
     func addHabit(
@@ -304,6 +419,21 @@ final class AppDataStore {
         await upsertHabit(habit)
     }
 
+    func deleteHabit(id: String) async {
+        guard let client, let userId else { return }
+        data.habits.removeAll { $0.id == id }
+        let stale = data.dayCompletions.filter {
+            ($0.kind == "routine" && $0.refId == id) || $0.refId.hasPrefix("\(id):")
+        }
+        data.dayCompletions.removeAll { completion in
+            stale.contains(where: { $0.id == completion.id })
+        }
+        try? await client.from("habits").delete().eq("user_id", value: userId).eq("id", value: id).execute()
+        for completion in stale {
+            try? await client.from("day_completions").delete().eq("user_id", value: userId).eq("id", value: completion.id).execute()
+        }
+    }
+
     func upsertHabit(_ habit: Habit) async {
         guard let client, let userId else { return }
         if data.habits.contains(where: { $0.id == habit.id }) {
@@ -325,6 +455,13 @@ final class AppDataStore {
             var period: String?
             var location: String?
             var created_at: String?
+            var target_minutes_per_day: Int?
+            var times_per_day: Int?
+            var reminder: String?
+            var subtasks: [Subtask]
+            var tags: [String]
+            var priority: String
+            var goal_id: String?
         }
         try? await client.from("habits").upsert(
             Write(
@@ -340,7 +477,14 @@ final class AppDataStore {
                 duration_minutes: habit.durationMinutes,
                 period: habit.period,
                 location: habit.location,
-                created_at: habit.createdAt
+                created_at: habit.createdAt,
+                target_minutes_per_day: habit.targetMinutesPerDay,
+                times_per_day: habit.timesPerDay,
+                reminder: habit.reminder,
+                subtasks: habit.subtasks,
+                tags: habit.tags,
+                priority: habit.priority.rawValue,
+                goal_id: habit.goalId
             )
         ).execute()
     }
@@ -655,13 +799,23 @@ private struct HabitRow: Decodable {
     var period: String?
     var location: String?
     var createdAt: String?
+    var targetMinutesPerDay: Int?
+    var timesPerDay: Int?
+    var reminder: String?
+    var subtasks: [Subtask]?
+    var tags: [String]?
+    var priority: String?
+    var goalId: String?
     enum CodingKeys: String, CodingKey {
-        case id, name, type, note, time, period, location
+        case id, name, type, note, time, period, location, reminder, subtasks, tags, priority
         case `repeat`
         case repeatWeekday = "repeat_weekday"
         case repeatWeekdays = "repeat_weekdays"
         case durationMinutes = "duration_minutes"
         case createdAt = "created_at"
+        case targetMinutesPerDay = "target_minutes_per_day"
+        case timesPerDay = "times_per_day"
+        case goalId = "goal_id"
     }
     var model: Habit {
         Habit(
@@ -676,7 +830,14 @@ private struct HabitRow: Decodable {
             durationMinutes: durationMinutes,
             period: period,
             location: location,
-            createdAt: createdAt
+            createdAt: createdAt,
+            targetMinutesPerDay: targetMinutesPerDay,
+            timesPerDay: timesPerDay,
+            reminder: reminder,
+            subtasks: subtasks ?? [],
+            tags: tags ?? [],
+            priority: TaskPriority(rawValue: priority ?? "medium") ?? .medium,
+            goalId: goalId
         )
     }
 }
@@ -695,14 +856,22 @@ private struct ActivityRow: Decodable {
     var location: String?
     var bucket: String?
     var createdAt: String
+    var timesPerDay: Int?
+    var reminder: String?
+    var subtasks: [Subtask]?
+    var tags: [String]?
+    var priority: String?
+    var goalId: String?
     enum CodingKeys: String, CodingKey {
-        case id, title, note, time, period, location, bucket
+        case id, title, note, time, period, location, bucket, reminder, subtasks, tags, priority
         case dueDate = "due_date"
         case `repeat`
         case repeatWeekday = "repeat_weekday"
         case repeatWeekdays = "repeat_weekdays"
         case durationMinutes = "duration_minutes"
         case createdAt = "created_at"
+        case timesPerDay = "times_per_day"
+        case goalId = "goal_id"
     }
     var model: ActivityItem {
         ActivityItem(
@@ -718,7 +887,13 @@ private struct ActivityRow: Decodable {
             period: period,
             location: location,
             bucket: bucket ?? "scheduled",
-            createdAt: createdAt
+            createdAt: createdAt,
+            timesPerDay: timesPerDay,
+            reminder: reminder,
+            subtasks: subtasks ?? [],
+            tags: tags ?? [],
+            priority: TaskPriority(rawValue: priority ?? "medium") ?? .medium,
+            goalId: goalId
         )
     }
 }
@@ -743,13 +918,44 @@ private struct GoalRow: Decodable {
     var currentValue: FlexDouble?
     var targetValue: FlexDouble?
     var completed: Bool?
+    var description: String?
+    var source: String?
+    var unit: String?
+    var dueDate: String?
+    var startDate: String?
+    var startingValue: FlexDouble?
+    var project: String?
+    var reflection: GoalReflection?
+    var createdAt: String?
+    var imageColor: String?
     enum CodingKeys: String, CodingKey {
-        case id, title, completed
+        case id, title, completed, description, source, unit, project, reflection
         case currentValue = "current_value"
         case targetValue = "target_value"
+        case dueDate = "due_date"
+        case startDate = "start_date"
+        case startingValue = "starting_value"
+        case createdAt = "created_at"
+        case imageColor = "image_color"
     }
     var model: Goal {
-        Goal(id: id.value, title: title, currentValue: currentValue?.value ?? 0, targetValue: targetValue?.value, completed: completed ?? false)
+        Goal(
+            id: id.value,
+            title: title,
+            currentValue: currentValue?.value ?? 0,
+            targetValue: targetValue?.value,
+            completed: completed ?? false,
+            description: description,
+            source: source ?? "behavior",
+            unit: unit,
+            dueDate: dueDate.map { String($0.prefix(10)) },
+            startDate: startDate.map { String($0.prefix(10)) },
+            startingValue: startingValue?.value,
+            project: project,
+            reflection: reflection,
+            createdAt: createdAt ?? "",
+            imageColor: imageColor
+        )
     }
 }
 

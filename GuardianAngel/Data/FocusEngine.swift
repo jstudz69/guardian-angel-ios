@@ -76,6 +76,15 @@ struct FocusBlock: Identifiable, Equatable {
 enum FocusEngine {
     static let defaultWindowMinutes = 120
     static let minimumFocusMinutes = 10
+    private static let restOverrideTokens: Set<String> = [
+        "lunch", "rest", "break", "nap", "dinner", "breakfast", "brunch", "supper"
+    ]
+
+    /// Lunch, Rest, and similar scheduled blocks take the slot; work sprints skip them.
+    static func isRestOverride(_ title: String) -> Bool {
+        let tokens = title.lowercased().split { !$0.isLetter }.map(String.init)
+        return tokens.contains { restOverrideTokens.contains($0) }
+    }
 
     static func blocks(
         title: String,
@@ -84,11 +93,13 @@ enum FocusEngine {
         durationMinutes: Int,
         settings: FocusSettings,
         events: [CalendarEvent],
+        extraBusy: [(Int, Int)] = [],
         date: String
     ) -> [FocusBlock] {
         guard let start = minutesFromClock(startClock) else { return [] }
         let windowEnd = start + max(minimumFocusMinutes, durationMinutes)
-        let busy = busyWindows(events, date: date, window: (start, windowEnd))
+        var busy = busyWindows(events, date: date, window: (start, windowEnd))
+        busy.append(contentsOf: clip(extraBusy, to: (start, windowEnd)))
         let gaps = freeGaps(in: (start, windowEnd), subtracting: busy)
         return fill(gaps: gaps, title: title, parentId: parentId, settings: settings)
     }
@@ -183,6 +194,14 @@ enum FocusEngine {
             guard event.localDayKey == date, !event.allDay else { return nil }
             guard let start = event.startMinutes, let end = event.endMinutes else { return nil }
             let clipped = (max(start, window.0), min(max(start + 15, end), window.1))
+            guard clipped.0 < clipped.1 else { return nil }
+            return clipped
+        }
+    }
+
+    private static func clip(_ intervals: [(Int, Int)], to window: (Int, Int)) -> [(Int, Int)] {
+        intervals.compactMap { interval in
+            let clipped = (max(interval.0, window.0), min(interval.1, window.1))
             guard clipped.0 < clipped.1 else { return nil }
             return clipped
         }

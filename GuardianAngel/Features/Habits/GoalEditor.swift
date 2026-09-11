@@ -1,0 +1,228 @@
+import SwiftUI
+
+struct GoalEditor: View {
+    var existing: Goal?
+    var onSave: (Goal) -> Void
+    var onDelete: ((Goal) -> Void)?
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var title: String
+    @State private var description: String
+    @State private var dueDate: String
+    @State private var startDate: String
+    @State private var targetValue: String
+    @State private var startingValue: String
+    @State private var unit: String
+    @State private var project: String
+    @State private var imageColor: String
+    @State private var importance: String
+    @State private var gains: String
+    @State private var price: String
+    @State private var risks: String
+    @State private var obstacles: String
+    @State private var confirmDelete = false
+
+    static let colors = ["#C5D9A4", "#E8D5A3", "#D4C4A8", "#B8C9A0", "#E5C9A8", "#A8C5B0"]
+
+    init(existing: Goal?, onSave: @escaping (Goal) -> Void, onDelete: ((Goal) -> Void)? = nil) {
+        self.existing = existing
+        self.onSave = onSave
+        self.onDelete = onDelete
+        let goal = existing
+        _title = State(initialValue: goal?.title ?? "")
+        _description = State(initialValue: goal?.description ?? "")
+        _dueDate = State(initialValue: goal?.dueDate ?? "")
+        _startDate = State(initialValue: goal?.startDate ?? dateKey())
+        _targetValue = State(initialValue: goal?.targetValue.map { String($0) } ?? "")
+        _startingValue = State(initialValue: goal?.startingValue.map { String($0) } ?? "0")
+        _unit = State(initialValue: goal?.unit ?? "")
+        _project = State(initialValue: goal?.project ?? "")
+        _imageColor = State(initialValue: goal?.imageColor ?? Self.colors.randomElement() ?? Self.colors[0])
+        _importance = State(initialValue: goal?.reflection?.importance ?? "")
+        _gains = State(initialValue: goal?.reflection?.gains ?? "")
+        _price = State(initialValue: goal?.reflection?.price ?? "")
+        _risks = State(initialValue: goal?.reflection?.risks ?? "")
+        _obstacles = State(initialValue: goal?.reflection?.obstacles ?? "")
+    }
+
+    private var canSave: Bool {
+        !title.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    NightKicker(text: "Goals", color: Theme.lime)
+                    Text(existing == nil ? "Add New Goal" : (title.isEmpty ? "Goal" : title))
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Button("CANCEL") { dismiss() }
+                    .font(TypeScale.kicker)
+                    .foregroundStyle(Theme.muted)
+                    .padding(.trailing, 8)
+                Button("SAVE") { save() }
+                    .font(TypeScale.kicker)
+                    .foregroundStyle(canSave ? Theme.bg : Theme.quiet)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
+                    .background(canSave ? Theme.lime : Theme.fill)
+                    .disabled(!canSave)
+            }
+            .padding(16)
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Rectangle()
+                        .fill(Color(hex: imageColor) ?? Theme.lime)
+                        .frame(height: 72)
+                        .overlay(alignment: .bottomLeading) {
+                            Text(title.isEmpty ? "Goal" : title)
+                                .font(.system(size: 18, weight: .medium))
+                                .foregroundStyle(Theme.bg)
+                                .padding(14)
+                        }
+
+                    NightField(title: "Enter goal", text: $title)
+                    TextField("What does this look like when it’s done?", text: $description, axis: .vertical)
+                        .lineLimit(3 ... 6)
+                        .padding(14)
+                        .background(Theme.fill)
+                        .foregroundStyle(Theme.text)
+                        .tint(Theme.lime)
+
+                    fieldLabel("Banner")
+                    HStack(spacing: 8) {
+                        ForEach(Self.colors, id: \.self) { color in
+                            Button {
+                                imageColor = color
+                            } label: {
+                                Circle()
+                                    .fill(Color(hex: color) ?? Theme.lime)
+                                    .frame(width: 28, height: 28)
+                                    .overlay {
+                                        Circle().stroke(imageColor == color ? Theme.text : Color.clear, lineWidth: 2)
+                                    }
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+
+                    fieldLabel("Dates")
+                    NightField(title: "Start YYYY-MM-DD", text: $startDate, keyboard: .numbersAndPunctuation)
+                    NightField(title: "Target date YYYY-MM-DD", text: $dueDate, keyboard: .numbersAndPunctuation)
+
+                    fieldLabel("Numerical target")
+                    HStack(spacing: 8) {
+                        NightField(title: "Starting", text: $startingValue, keyboard: .decimalPad)
+                        NightField(title: "Target", text: $targetValue, keyboard: .decimalPad)
+                    }
+                    NightField(title: "Unit (pages, kg, $)", text: $unit)
+                    NightField(title: "Project (optional)", text: $project)
+
+                    section("Dig Deeper")
+                    deeperField("Why is this goal so important or significant to you?", text: $importance)
+                    deeperField("What would you gain by achieving this goal?", text: $gains)
+                    deeperField("What’s the price you are willing to pay to achieve this goal?", text: $price)
+                    deeperField("What risks would you take while pursuing this goal?", text: $risks)
+                    deeperField("What are possible obstacles?", text: $obstacles)
+
+                    NightAction(label: existing == nil ? "Create goal" : "Save goal", enabled: canSave, action: save)
+                    if existing != nil {
+                        Button("Delete goal") { confirmDelete = true }
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(Theme.coral)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                    }
+                }
+                .padding(16)
+                .padding(.bottom, 40)
+            }
+        }
+        .background(Theme.bg)
+        .confirmationDialog("Delete this goal? This cannot be undone.", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete goal", role: .destructive) {
+                if let existing { onDelete?(existing); dismiss() }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private func fieldLabel(_ text: String) -> some View {
+        NightKicker(text: text, color: Theme.faint)
+            .padding(.top, 4)
+    }
+
+    private func section(_ title: String) -> some View {
+        HStack {
+            NightKicker(text: title, color: Theme.faint)
+            Rectangle().fill(Theme.hairline).frame(height: 1)
+        }
+        .padding(.top, 8)
+    }
+
+    private func deeperField(_ question: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(question)
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.muted)
+            TextField("Write it down", text: text, axis: .vertical)
+                .lineLimit(3 ... 8)
+                .padding(14)
+                .background(Theme.fill)
+                .foregroundStyle(Theme.text)
+                .tint(Theme.lime)
+        }
+    }
+
+    private func cleaned(_ value: String) -> String? {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private func save() {
+        guard canSave else { return }
+        let start = Double(startingValue.trimmingCharacters(in: .whitespaces)) ?? 0
+        let target = Double(targetValue.trimmingCharacters(in: .whitespaces))
+        let reflection = GoalReflection(
+            importance: cleaned(importance),
+            gains: cleaned(gains),
+            price: cleaned(price),
+            risks: cleaned(risks),
+            obstacles: cleaned(obstacles)
+        )
+        let hasReflection = [
+            reflection.importance,
+            reflection.gains,
+            reflection.price,
+            reflection.risks,
+            reflection.obstacles
+        ].contains { $0 != nil }
+        let goal = Goal(
+            id: existing?.id ?? newId(),
+            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
+            currentValue: existing?.currentValue ?? start,
+            targetValue: target,
+            completed: existing?.completed ?? false,
+            description: cleaned(description),
+            source: existing?.source.isEmpty == false ? existing!.source : "behavior",
+            unit: cleaned(unit),
+            dueDate: cleaned(dueDate).map { String($0.prefix(10)) },
+            startDate: cleaned(startDate).map { String($0.prefix(10)) } ?? dateKey(),
+            startingValue: start,
+            project: cleaned(project),
+            reflection: hasReflection ? reflection : nil,
+            createdAt: existing?.createdAt.isEmpty == false
+                ? existing!.createdAt
+                : ISO8601DateFormatter().string(from: Date()),
+            imageColor: imageColor
+        )
+        onSave(goal)
+        dismiss()
+    }
+}

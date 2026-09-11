@@ -226,3 +226,49 @@ struct NightField: View {
         .tint(Theme.lime)
     }
 }
+
+struct NightChipRow<T: Hashable>: View {
+    var items: [(T, String)]
+    var selected: T?
+    var onSelect: (T) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            chipLine(Array(items.prefix(4)))
+            if items.count > 4 {
+                chipLine(Array(items.suffix(from: 4)))
+            }
+        }
+    }
+
+    private func chipLine(_ line: [(T, String)]) -> some View {
+        HStack(spacing: 8) {
+            ForEach(Array(line.enumerated()), id: \.offset) { _, item in
+                NightChip(label: item.1, on: selected == item.0) { onSelect(item.0) }
+            }
+        }
+    }
+}
+
+struct NightWeekdays: View {
+    @Binding var selected: Set<Int>
+    private let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+
+    var body: some View {
+        HStack(spacing: 6) {
+            ForEach(0 ..< 7, id: \.self) { day in
+                Button {
+                    if selected.contains(day) { selected.remove(day) } else { selected.insert(day) }
+                } label: {
+                    Text(names[day])
+                        .font(TypeScale.kicker)
+                        .foregroundStyle(selected.contains(day) ? Theme.bg : Theme.muted)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(selected.contains(day) ? Theme.lime : Theme.fill)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}

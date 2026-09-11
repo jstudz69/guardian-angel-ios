@@ -6,24 +6,38 @@ struct HabitsView: View {
     @Environment(AppDataStore.self) private var store
     @Environment(CalendarStore.self) private var calendar
     @Environment(SessionStore.self) private var session
+    @Environment(HealthMetricsStore.self) private var health
     @Environment(HabitNotificationStore.self) private var notifications
     @State private var sub: Sub = .myDay
-    @State private var newName = ""
-    @State private var newTime = ""
-    @State private var newLocation = ""
-    @State private var newDuration = ""
-    @State private var newRepeat: RepeatPattern = .daily
     @State private var selectedDate = dateKey()
-    @State private var optimizeFocus = false
-    @State private var scheduleBreak = false
-    @State private var breakAfterSprints = "4"
-    @State private var breakMinutes = "15"
+    @State private var search = ""
+    @State private var editor: HabitsEditor?
+    @State private var applyingPlan = false
 
     private enum Sub: String, CaseIterable {
         case myDay = "My Day"
         case goals = "Goals"
-        case todo = "ToDo"
+        case activities = "Activities"
         case routines = "Routines"
+    }
+
+    private enum HabitsEditor: Identifiable {
+        case routine(Habit?)
+        case activity(ActivityItem?)
+        case goal(Goal?)
+        case plan
+        var id: String {
+            switch self {
+            case .routine(let value): "routine-\(value?.id ?? "new")"
+            case .activity(let value): "activity-\(value?.id ?? "new")"
+            case .goal(let value): "goal-\(value?.id ?? "new")"
+            case .plan: "plan"
+            }
+        }
+    }
+
+    private var behaviorGoals: [Goal] {
+        store.data.goals.filter { $0.source.isEmpty || $0.source == "behavior" || $0.source == "journal" }
     }
 
     var body: some View {
@@ -31,11 +45,9 @@ struct HabitsView: View {
         let items = buildMyDayItems(from: store.data, date: selectedDate, plan: store.appliedPlans[selectedDate], events: calendar.events)
         let progress = dayProgress(from: items)
         let sprints = items.filter { $0.kind == "focus" }
-        let todos = store.data.activities.filter { !DayPlanEngine.isPlanGenerated($0) }
         let streak = habitStreak(from: store.data, today: today)
-        let anytime = items.filter { $0.time == nil && $0.kind != "calendar" }
-        let allDay = items.filter { $0.kind == "calendar" && $0.time == nil }
         let timed = items.filter { $0.time != nil }
+        let applied = store.appliedPlans[selectedDate]
 
         VStack(spacing: 0) {
             NightHeader(
@@ -49,6 +61,7 @@ struct HabitsView: View {
                     ForEach(Sub.allCases, id: \.self) { item in
                         Button {
                             sub = item
+                            search = ""
                         } label: {
                             Text(item.rawValue)
                                 .font(.system(size: 11, weight: .medium, design: .monospaced))
@@ -73,188 +86,19 @@ struct HabitsView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     switch sub {
                     case .myDay:
-                        weekScrubber
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("\(progress.done)")
-                                .font(.system(size: 34, weight: .medium))
-                            + Text("/\(max(progress.total, 0))")
-                                .font(.system(size: 34, weight: .medium))
-                                .foregroundColor(Theme.text.opacity(0.35))
-                            VStack(alignment: .leading, spacing: 4) {
-                                NightKicker(text: streak > 0 ? "\(streak)-day streak" : "no streak", color: Theme.lime)
-                                if !sprints.isEmpty {
-                                    NightKicker(
-                                        text: "\(sprints.filter(\.completed).count)/\(sprints.count) focus",
-                                        color: Theme.amber
-                                    )
-                                }
-                            }
-                            Spacer()
-                            NightSegments(filled: progress.total == 0 ? 0 : Int((Double(progress.done) / Double(max(progress.total, 1)) * 5).rounded()), total: 5)
-                                .frame(width: 96)
-                        }
-                        .foregroundStyle(Theme.text)
-                        .padding(20)
-                        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-
-                        if items.isEmpty {
-                            Text(calendar.isConnected
-                                 ? "Nothing scheduled for this day. Add a routine or ToDo, or wait for calendar events to sync."
-                                 : "Nothing scheduled for this day. Add a routine or ToDo, or connect Google Calendar in Profile.")
-                                .font(TypeScale.body)
-                                .foregroundStyle(Theme.muted)
-                                .padding(20)
-                        } else {
-                            if !allDay.isEmpty {
-                                HStack {
-                                    NightKicker(text: "All day", color: Theme.ice)
-                                    Spacer()
-                                }
-                                .padding(.horizontal, 20)
-                                .padding(.top, 12)
-                                .padding(.bottom, 4)
-                                ForEach(allDay) { item in
-                                    habitRow(item)
-                                }
-                            }
-                            if !anytime.isEmpty {
-                                HStack {
-                                    NightKicker(text: "Anytime", color: Theme.amber)
-                                    Spacer()
-                                    Text("\(anytime.filter { !$0.completed }.count) open")
-                                        .font(TypeScale.kicker)
-                                        .foregroundStyle(Theme.quiet)
-                                }
-                                .padding(.horizontal, 20)
-                                .padding(.top, 12)
-                                .padding(.bottom, 4)
-                                ForEach(anytime) { item in
-                                    habitRow(item)
-                                }
-                            }
-                            if !timed.isEmpty {
-                                HStack {
-                                    NightKicker(text: "Day", color: Theme.lime)
-                                    Spacer()
-                                    Text(headerDate(selectedDate).uppercased())
-                                        .font(TypeScale.kicker)
-                                        .foregroundStyle(Theme.quiet)
-                                }
-                                .padding(.horizontal, 20)
-                                .padding(.top, 14)
-                                .padding(.bottom, 8)
-                                DayTimelineView(date: selectedDate, items: timed, events: calendar.events) { item in
-                                    Task { await store.toggleDayItem(item, date: selectedDate) }
-                                }
-                                .padding(.top, 4)
-                                .padding(.bottom, 12)
-                            }
-                        }
+                        myDayPane(
+                            timed: timed,
+                            progress: progress,
+                            sprints: sprints,
+                            streak: streak,
+                            applied: applied
+                        )
                     case .goals:
-                        addBar("New goal") { title in
-                            Task { await store.addGoal(title: title) }
-                        }
-                        ForEach(store.data.goals) { goal in
-                            VStack(alignment: .leading, spacing: 8) {
-                                HStack {
-                                    Text(goal.title)
-                                        .font(.system(size: 16, weight: .medium))
-                                        .foregroundStyle(Theme.text)
-                                    Spacer()
-                                    if let target = goal.targetValue {
-                                        Text("\(Int(goal.currentValue)) / \(Int(target))")
-                                            .font(.system(size: 17, weight: .medium))
-                                            .foregroundStyle(Theme.text)
-                                    }
-                                }
-                                NightMeter(pct: goal.targetValue.map { $0 > 0 ? goal.currentValue / $0 * 100 : 0 } ?? 0, color: Theme.text.opacity(0.45))
-                            }
-                            .padding(20)
-                            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                        }
-                        if store.data.goals.isEmpty {
-                            empty("No goals yet.")
-                        }
-                    case .todo:
-                        addBar("New ToDo", showsSchedule: true, defaultRepeat: .none) { title in
-                            let time = cleanedTime
-                            let pattern = newRepeat == .daily ? RepeatPattern.none : newRepeat
-                            let day = selectedDate
-                            let location = cleanedLocation
-                            let duration = parsedDuration
-                            let note = encodedFocusNote
-                            Task {
-                                await store.addActivity(
-                                    title: title,
-                                    dueDate: day,
-                                    time: time,
-                                    durationMinutes: duration,
-                                    repeat: pattern,
-                                    note: note,
-                                    location: location
-                                )
-                            }
-                        }
-                        ForEach(todos) { activity in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(activity.title)
-                                        .font(.system(size: 16, weight: .medium))
-                                        .foregroundStyle(Theme.text)
-                                    Text(scheduleMeta(time: activity.time, duration: activity.durationMinutes, location: activity.location, focus: activity.focusSettings, extra: activity.bucket))
-                                        .font(TypeScale.kicker)
-                                        .foregroundStyle(Theme.faint)
-                                }
-                                Spacer()
-                                if let due = activity.dueDate {
-                                    Text(due).font(TypeScale.kicker).foregroundStyle(Theme.dim)
-                                }
-                            }
-                            .padding(20)
-                            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                        }
-                        if todos.isEmpty {
-                            empty("No ToDos yet.")
-                        }
+                        goalsPane
+                    case .activities:
+                        activitiesPane
                     case .routines:
-                        addBar("New routine", showsSchedule: true, defaultRepeat: .daily) { title in
-                            let time = cleanedTime
-                            let pattern = newRepeat
-                            let location = cleanedLocation
-                            let duration = parsedDuration
-                            let note = encodedFocusNote
-                            Task {
-                                await store.addHabit(
-                                    name: title,
-                                    repeat: pattern,
-                                    time: time,
-                                    durationMinutes: duration,
-                                    note: note,
-                                    location: location
-                                )
-                            }
-                        }
-                        ForEach(store.data.habits) { habit in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text(habit.name)
-                                        .font(.system(size: 16, weight: .medium))
-                                        .foregroundStyle(Theme.text)
-                                    Text(scheduleMeta(time: habit.time, duration: habit.durationMinutes, location: habit.location, focus: habit.focusSettings, extra: habit.repeat.rawValue))
-                                        .font(TypeScale.kicker)
-                                        .foregroundStyle(Theme.faint)
-                                }
-                                Spacer()
-                                Text([habit.time, habit.repeat.rawValue].compactMap { $0 }.joined(separator: " · "))
-                                    .font(TypeScale.kicker)
-                                    .foregroundStyle(Theme.faint)
-                            }
-                            .padding(20)
-                            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                        }
-                        if store.data.habits.isEmpty {
-                            empty("No routines yet.")
-                        }
+                        routinesPane
                     }
                 }
                 .padding(.bottom, 88)
@@ -265,6 +109,10 @@ struct HabitsView: View {
             }
         }
         .background(Theme.bg)
+        .sheet(item: $editor) { item in
+            editorSheet(item)
+                .preferredColorScheme(.dark)
+        }
         .task {
             await calendar.refresh(api: session.api)
             await notifications.refreshAuthorization()
@@ -273,6 +121,566 @@ struct HabitsView: View {
             }
             await notifications.sync(data: store.data, plans: store.appliedPlans, events: calendar.events)
         }
+    }
+
+    @ViewBuilder
+    private func editorSheet(_ item: HabitsEditor) -> some View {
+        switch item {
+        case .routine(let habit):
+            RoutineEditor(
+                existing: habit,
+                goals: behaviorGoals,
+                onSave: { saved in
+                    Task { await store.upsertHabit(saved) }
+                },
+                onDelete: habit == nil ? nil : { saved in
+                    Task { await store.deleteHabit(id: saved.id) }
+                }
+            )
+            .id(habit?.id ?? "new")
+        case .activity(let activity):
+            ActivityEditor(
+                existing: activity,
+                defaultBucket: activity?.bucket ?? "someday",
+                defaultDue: selectedDate,
+                goals: behaviorGoals,
+                onSave: { saved in
+                    Task { await store.upsertActivity(saved) }
+                },
+                onDelete: activity == nil ? nil : { saved in
+                    Task { await store.deleteActivity(id: saved.id) }
+                }
+            )
+            .id(activity?.id ?? "new")
+        case .goal(let goal):
+            GoalEditor(
+                existing: goal,
+                onSave: { saved in
+                    Task { await store.upsertGoal(saved) }
+                },
+                onDelete: goal == nil ? nil : { saved in
+                    Task { await store.deleteGoal(id: saved.id) }
+                }
+            )
+            .id(goal?.id ?? "new")
+        case .plan:
+            planSheet
+        }
+    }
+
+    private var planSheet: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    NightKicker(text: "My Day", color: Theme.lime)
+                    Text("Plan \(headerDate(selectedDate))")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(Theme.text)
+                }
+                Spacer()
+                Button("CLOSE") { editor = nil }
+                    .font(TypeScale.kicker)
+                    .foregroundStyle(Theme.muted)
+            }
+            .padding(16)
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Guardian builds a minute-by-minute day from your goals, routines, calendar, and recovery.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.muted)
+                    if let sleep = health.summary?.lastNightSleepHours {
+                        Text("Last night \(String(format: "%.1f", sleep))h sleep")
+                            .font(TypeScale.kicker)
+                            .foregroundStyle(Theme.lime)
+                    }
+                    ForEach(planChoices, id: \.id) { choice in
+                        Button {
+                            applyPlan(choice.id)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(choice.label)
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundStyle(Theme.text)
+                                Text(choice.tagline)
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(Theme.muted)
+                            }
+                            .padding(16)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .overlay {
+                                Rectangle().stroke(
+                                    store.appliedPlans[selectedDate]?.intensity == choice.id ? Theme.lime : Theme.hairlineStrong,
+                                    lineWidth: 1
+                                )
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(applyingPlan)
+                    }
+                    if applyingPlan {
+                        Text("Applying…")
+                            .font(TypeScale.kicker)
+                            .foregroundStyle(Theme.quiet)
+                    }
+                }
+                .padding(16)
+                .padding(.bottom, 40)
+            }
+        }
+        .background(Theme.bg)
+    }
+
+    private var planChoices: [(id: String, label: String, tagline: String)] {
+        [
+            ("recovery", "Recovery", "Protect rest. One meaningful goal push."),
+            ("balanced", "Balanced", "A couple of goal sessions, with short breaks between them."),
+            ("ambitious", "Ambitious", "More goal work, still broken up with short breaks.")
+        ]
+    }
+
+    private func applyPlan(_ intensity: String) {
+        applyingPlan = true
+        Task {
+            await store.applyDayPlan(
+                intensity: intensity,
+                date: selectedDate,
+                events: calendar.events,
+                health: health.summary
+            )
+            applyingPlan = false
+            editor = nil
+        }
+    }
+
+    @ViewBuilder
+    private func myDayPane(
+        timed: [DayItem],
+        progress: (done: Int, total: Int),
+        sprints: [DayItem],
+        streak: Int,
+        applied: AppliedDayPlan?
+    ) -> some View {
+        weekScrubber
+        HStack(alignment: .firstTextBaseline) {
+            Text("\(progress.done)")
+                .font(.system(size: 34, weight: .medium))
+            + Text("/\(max(progress.total, 0))")
+                .font(.system(size: 34, weight: .medium))
+                .foregroundColor(Theme.text.opacity(0.35))
+            VStack(alignment: .leading, spacing: 4) {
+                NightKicker(text: streak > 0 ? "\(streak)-day streak" : "no streak", color: Theme.lime)
+                if !sprints.isEmpty {
+                    NightKicker(
+                        text: "\(sprints.filter(\.completed).count)/\(sprints.count) focus",
+                        color: Theme.amber
+                    )
+                }
+            }
+            Spacer()
+            Button {
+                editor = .plan
+            } label: {
+                Text("Plan")
+                    .font(TypeScale.kicker)
+                    .foregroundStyle(Theme.bg)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Theme.lime)
+            }
+            .buttonStyle(.plain)
+        }
+        .foregroundStyle(Theme.text)
+        .padding(20)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+
+        if let applied {
+            Button {
+                editor = .plan
+            } label: {
+                HStack {
+                    NightKicker(text: "\(applied.intensity.capitalized) plan · \(applied.restMinutes)m rest", color: Theme.lime)
+                    Spacer()
+                    Text("Change")
+                        .font(TypeScale.kicker)
+                        .foregroundStyle(Theme.muted)
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .background(Theme.urgentFill)
+            }
+            .buttonStyle(.plain)
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+        }
+
+        if timed.isEmpty {
+            Text(calendar.isConnected
+                 ? "Nothing scheduled for this day. Tap Plan to have Guardian build a day from your goals, routines, calendar, and recovery."
+                 : "Nothing scheduled for this day. Tap Plan, add a routine or activity, or connect Google Calendar in Profile.")
+                .font(TypeScale.body)
+                .foregroundStyle(Theme.muted)
+                .padding(20)
+        } else {
+            HStack {
+                NightKicker(text: "Day", color: Theme.lime)
+                Spacer()
+                Text(headerDate(selectedDate).uppercased())
+                    .font(TypeScale.kicker)
+                    .foregroundStyle(Theme.quiet)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
+            .padding(.bottom, 8)
+            DayTimelineView(date: selectedDate, items: timed, events: calendar.events) { item in
+                Task { await store.toggleDayItem(item, date: selectedDate) }
+            }
+            .padding(.top, 4)
+            .padding(.bottom, 12)
+        }
+    }
+
+    private var goalsPane: some View {
+        let query = search.lowercased()
+        let filtered = behaviorGoals.filter { query.isEmpty || $0.title.lowercased().contains(query) }
+        return VStack(alignment: .leading, spacing: 0) {
+            searchBar {
+                editor = .goal(nil)
+            }
+            if filtered.isEmpty {
+                Button {
+                    editor = .goal(nil)
+                } label: {
+                    Text(behaviorGoals.isEmpty ? "+ Add your first goal" : "No matching goals")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.lime)
+                        .frame(maxWidth: .infinity)
+                        .padding(18)
+                        .overlay { Rectangle().stroke(Theme.lime, lineWidth: 1) }
+                }
+                .buttonStyle(.plain)
+                .padding(16)
+            } else {
+                ForEach(filtered) { goal in
+                    Button {
+                        editor = .goal(goal)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(goal.title)
+                                    .font(.system(size: 16, weight: .medium))
+                                    .foregroundStyle(Theme.text)
+                                Spacer()
+                                if let target = goal.targetValue {
+                                    Text("\(formatGoalNumber(goal.currentValue)) / \(formatGoalNumber(target))\(goal.unit.map { " \($0)" } ?? "")")
+                                        .font(.system(size: 15, weight: .medium))
+                                        .foregroundStyle(Theme.text)
+                                }
+                            }
+                            if let description = goal.description, !description.isEmpty {
+                                Text(description)
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(Theme.muted)
+                                    .lineLimit(2)
+                            }
+                            NightMeter(
+                                pct: goal.targetValue.map { $0 > 0 ? goal.currentValue / $0 * 100 : 0 } ?? 0,
+                                color: Color(hex: goal.imageColor) ?? Theme.text.opacity(0.45)
+                            )
+                            if let due = goal.dueDate, !due.isEmpty {
+                                Text(shortDateLabel(due))
+                                    .font(TypeScale.kicker)
+                                    .foregroundStyle(Theme.faint)
+                            }
+                        }
+                        .padding(20)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .overlay(alignment: .leading) {
+                            Rectangle()
+                                .fill(Color(hex: goal.imageColor) ?? Theme.lime)
+                                .frame(width: 3)
+                        }
+                        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                    }
+                    .buttonStyle(.plain)
+                    .contextMenu {
+                        Button("Edit") { editor = .goal(goal) }
+                        Button("Delete", role: .destructive) {
+                            Task { await store.deleteGoal(id: goal.id) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var activitiesPane: some View {
+        let query = search.lowercased()
+        let filtered = store.data.activities
+            .filter { !DayPlanEngine.isPlanGenerated($0) }
+            .filter { query.isEmpty || $0.title.lowercased().contains(query) }
+        let someday = filtered.filter { $0.bucket == "someday" && !isActivityCompleted($0, in: store.data) }
+        let scheduled = filtered.filter { $0.bucket != "someday" && !isActivityCompleted($0, in: store.data) }
+        let completed = filtered.filter { isActivityCompleted($0, in: store.data) }
+        return VStack(alignment: .leading, spacing: 0) {
+            searchBar {
+                editor = .activity(nil)
+            }
+            if filtered.isEmpty {
+                Button {
+                    editor = .activity(nil)
+                } label: {
+                    Text(store.data.activities.filter { !DayPlanEngine.isPlanGenerated($0) }.isEmpty
+                         ? "+ Add your first activity"
+                         : "No matching activities")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.lime)
+                        .frame(maxWidth: .infinity)
+                        .padding(18)
+                        .overlay { Rectangle().stroke(Theme.lime, lineWidth: 1) }
+                }
+                .buttonStyle(.plain)
+                .padding(16)
+            } else {
+                activitySection("Someday", items: someday, empty: "Nothing parked for someday")
+                activitySection("Scheduled", items: scheduled, empty: "Nothing scheduled")
+                activitySection("Completed", items: completed, empty: "Nothing completed yet")
+            }
+        }
+    }
+
+    private func activitySection(_ title: String, items: [ActivityItem], empty: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                NightKicker(text: title, color: title == "Completed" ? Theme.muted : Theme.lime)
+                Spacer()
+                Text("\(items.count)")
+                    .font(TypeScale.kicker)
+                    .foregroundStyle(Theme.quiet)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 14)
+            .padding(.bottom, 4)
+            if items.isEmpty {
+                Text(empty)
+                    .font(TypeScale.body)
+                    .foregroundStyle(Theme.muted)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 8)
+            } else {
+                ForEach(items) { activity in
+                    activityRow(activity)
+                }
+            }
+        }
+    }
+
+    private func activityRow(_ activity: ActivityItem) -> some View {
+        let done = isActivityCompleted(activity, in: store.data)
+        return HStack(alignment: .top, spacing: 12) {
+            Button {
+                Task { await store.toggleActivityComplete(activity) }
+            } label: {
+                checkmark(done)
+            }
+            .buttonStyle(.plain)
+            Button {
+                editor = .activity(activity)
+            } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(activity.title)
+                            .font(.system(size: 16, weight: .medium))
+                            .strikethrough(done)
+                            .foregroundStyle(done ? Theme.faint : Theme.text)
+                        Spacer()
+                        Text(activity.priority.label.uppercased())
+                            .font(TypeScale.kicker)
+                            .foregroundStyle(activity.priority == .high ? Theme.lime : Theme.dim)
+                    }
+                    if let note = activity.userNote, !note.isEmpty {
+                        Text(note)
+                            .font(.system(size: 13))
+                            .foregroundStyle(Theme.muted)
+                            .lineLimit(2)
+                    }
+                    Text(activityMeta(activity))
+                        .font(TypeScale.kicker)
+                        .foregroundStyle(Theme.faint)
+                    if !activity.subtasks.isEmpty {
+                        ForEach(activity.subtasks.prefix(4)) { item in
+                            Text("· \(item.title)")
+                                .font(.system(size: 13))
+                                .foregroundStyle(item.done ? Theme.faint : Theme.muted)
+                                .strikethrough(item.done)
+                        }
+                    }
+                    if !activity.tags.isEmpty {
+                        Text(activity.tags.joined(separator: " · "))
+                            .font(TypeScale.kicker)
+                            .foregroundStyle(Theme.lime.opacity(0.8))
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(20)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+        .contextMenu {
+            Button("Edit") { editor = .activity(activity) }
+            Button("Delete", role: .destructive) {
+                Task { await store.deleteActivity(id: activity.id) }
+            }
+        }
+    }
+
+    private var routinesPane: some View {
+        let query = search.lowercased()
+        let filtered = store.data.habits.filter { query.isEmpty || $0.name.lowercased().contains(query) }
+        let periods: [DayPeriod] = [.morning, .afternoon, .evening, .anytime]
+        return VStack(alignment: .leading, spacing: 0) {
+            searchBar {
+                editor = .routine(nil)
+            }
+
+            if filtered.isEmpty {
+                Button {
+                    editor = .routine(nil)
+                } label: {
+                    Text(store.data.habits.isEmpty ? "+ Add your first routine" : "No matching routines")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Theme.lime)
+                        .frame(maxWidth: .infinity)
+                        .padding(18)
+                        .overlay { Rectangle().stroke(Theme.lime, lineWidth: 1) }
+                }
+                .buttonStyle(.plain)
+                .padding(16)
+            } else {
+                ForEach(periods, id: \.self) { period in
+                    let items = filtered.filter { $0.resolvedPeriod == period }
+                    if !items.isEmpty || period == .morning {
+                        HStack {
+                            NightKicker(text: period.label, color: period == .evening ? Theme.muted : period == .afternoon ? Theme.lime : Theme.amber)
+                            Spacer()
+                            Text("\(items.count)")
+                                .font(TypeScale.kicker)
+                                .foregroundStyle(Theme.quiet)
+                        }
+                        .padding(.horizontal, 20)
+                        .padding(.top, 14)
+                        .padding(.bottom, 4)
+                        if items.isEmpty {
+                            Text("No \(period.label.lowercased()) routines")
+                                .font(TypeScale.body)
+                                .foregroundStyle(Theme.muted)
+                                .padding(.horizontal, 20)
+                                .padding(.bottom, 8)
+                        } else {
+                            ForEach(items) { habit in
+                                routineRow(habit)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func searchBar(add: @escaping () -> Void) -> some View {
+        HStack(spacing: 10) {
+            NightField(title: "Search", text: $search)
+            Button(action: add) {
+                Text("+")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(Theme.bg)
+                    .frame(width: 40, height: 40)
+                    .background(Theme.lime)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(16)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+    }
+
+    private func routineRow(_ habit: Habit) -> some View {
+        Button {
+            editor = .routine(habit)
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(habit.name)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(Theme.text)
+                    Spacer()
+                    Text(habit.priority.label.uppercased())
+                        .font(TypeScale.kicker)
+                        .foregroundStyle(habit.priority == .high ? Theme.lime : Theme.dim)
+                }
+                if let note = habit.userNote, !note.isEmpty {
+                    Text(note)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Theme.muted)
+                        .lineLimit(2)
+                }
+                Text(routineMeta(habit))
+                    .font(TypeScale.kicker)
+                    .foregroundStyle(Theme.faint)
+                if !habit.subtasks.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(habit.subtasks.prefix(4)) { item in
+                            Text("· \(item.title)")
+                                .font(.system(size: 13))
+                                .foregroundStyle(item.done ? Theme.faint : Theme.muted)
+                                .strikethrough(item.done)
+                        }
+                    }
+                }
+                if !habit.tags.isEmpty {
+                    Text(habit.tags.joined(separator: " · "))
+                        .font(TypeScale.kicker)
+                        .foregroundStyle(Theme.lime.opacity(0.8))
+                }
+            }
+            .padding(20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("Edit") { editor = .routine(habit) }
+            Button("Delete", role: .destructive) {
+                Task { await store.deleteHabit(id: habit.id) }
+            }
+        }
+    }
+
+    private func routineMeta(_ habit: Habit) -> String {
+        var parts = [repeatLabel(habit.repeat, weekday: habit.repeatWeekday, weekdays: habit.repeatWeekdays)]
+        if let time = habit.time, !time.isEmpty {
+            parts.append(time)
+        } else if habit.resolvedPeriod != .anytime {
+            parts.append(habit.resolvedPeriod.label)
+        }
+        if let duration = habit.durationMinutes { parts.append(formatDurationMinutes(duration)) }
+        if habit.focusSettings != nil { parts.append("focus") }
+        if let location = habit.location, !location.isEmpty { parts.append(location) }
+        parts.append(habit.type.rawValue)
+        return parts.joined(separator: " · ")
+    }
+
+    private func activityMeta(_ activity: ActivityItem) -> String {
+        var parts = [activityListMeta(activity)]
+        if let time = activity.time, !time.isEmpty {
+            parts.append(time)
+        } else if activity.resolvedPeriod != .anytime {
+            parts.append(activity.resolvedPeriod.label)
+        }
+        if let duration = activity.durationMinutes { parts.append(formatDurationMinutes(duration)) }
+        if activity.focusSettings != nil { parts.append("focus") }
+        if let location = activity.location, !location.isEmpty { parts.append(location) }
+        return parts.joined(separator: " · ")
     }
 
     private var weekScrubber: some View {
@@ -315,199 +723,21 @@ struct HabitsView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
 
-    private func habitRow(_ item: DayItem) -> some View {
-        let row = HStack(spacing: 13) {
-            ZStack {
-                if item.completable {
-                    Rectangle()
-                        .stroke(item.completed ? Theme.lime : Theme.text.opacity(0.4), lineWidth: 1)
-                        .background(item.completed ? Theme.lime : Color.clear)
-                        .frame(width: 22, height: 22)
-                    if item.completed {
-                        Text("✓").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.bg)
-                    }
-                } else {
-                    Circle()
-                        .fill(Color(hex: calendar.events.first { $0.id == item.id }?.backgroundColor) ?? Theme.ice)
-                        .frame(width: 10, height: 10)
-                }
-            }
-            .frame(width: 22)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.title)
-                    .font(.system(size: 16, weight: item.completed ? .regular : .medium))
-                    .strikethrough(item.completed)
-                    .foregroundStyle(item.completed ? Theme.faint : Theme.text)
-                Text(dayItemSubtitle(item))
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.faint)
-            }
-            Spacer()
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 11)
-        .background(!item.completed && item.completable && itemPeriod(item) == "Evening" ? Theme.urgentFill : Color.clear)
-        .overlay(alignment: .leading) {
-            if !item.completed && item.completable && itemPeriod(item) == "Evening" {
-                Rectangle().fill(Theme.lime).frame(width: 3)
+    private func checkmark(_ done: Bool) -> some View {
+        ZStack {
+            Rectangle()
+                .stroke(done ? Theme.lime : Theme.text.opacity(0.4), lineWidth: 1)
+                .background(done ? Theme.lime : Color.clear)
+                .frame(width: 22, height: 22)
+            if done {
+                Text("✓").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.bg)
             }
         }
-        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-
-        return Group {
-            if item.completable {
-                Button {
-                    Task { await store.toggleDayItem(item, date: selectedDate) }
-                } label: {
-                    row
-                }
-                .buttonStyle(.plain)
-            } else {
-                row
-            }
-        }
+        .frame(width: 22)
     }
 
-    private var cleanedTime: String? {
-        let trimmed = newTime.trimmingCharacters(in: .whitespaces)
-        return trimmed.count >= 4 ? trimmed : nil
-    }
-
-    private var cleanedLocation: String? {
-        let trimmed = newLocation.trimmingCharacters(in: .whitespacesAndNewlines)
-        return trimmed.isEmpty ? nil : trimmed
-    }
-
-    private var parsedDuration: Int? {
-        let raw = newDuration.trimmingCharacters(in: .whitespaces)
-        if let value = Int(raw), value > 0 { return max(10, min(value, 12 * 60)) }
-        return optimizeFocus ? FocusEngine.defaultWindowMinutes : nil
-    }
-
-    private var encodedFocusNote: String? {
-        guard optimizeFocus else { return nil }
-        var settings = FocusSettings.pomodoro
-        if scheduleBreak {
-            settings.breakEverySprints = max(1, Int(breakAfterSprints) ?? 4)
-            settings.breakMinutes = max(5, Int(breakMinutes) ?? 15)
-        }
-        return settings.marker
-    }
-
-    private func resetComposer() {
-        newName = ""
-        newTime = ""
-        newLocation = ""
-        newDuration = ""
-        optimizeFocus = false
-        scheduleBreak = false
-        breakAfterSprints = "4"
-        breakMinutes = "15"
-    }
-
-    private func addBar(_ placeholder: String, showsSchedule: Bool = false, defaultRepeat: RepeatPattern = .daily, save: @escaping (String) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                NightField(title: placeholder, text: $newName)
-                Button {
-                    let name = newName.trimmingCharacters(in: .whitespaces)
-                    guard !name.isEmpty else { return }
-                    save(name)
-                    resetComposer()
-                } label: {
-                    Text("+")
-                        .font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(Theme.bg)
-                        .frame(width: 40, height: 40)
-                        .background(Theme.lime)
-                }
-                .buttonStyle(.plain)
-            }
-            if showsSchedule {
-                HStack(spacing: 8) {
-                    ForEach([RepeatPattern.daily, .weekdays, .weekly, .none], id: \.self) { pattern in
-                        NightChip(label: pattern.rawValue, on: newRepeat == pattern) { newRepeat = pattern }
-                    }
-                }
-                NightField(title: "Time HH:MM", text: $newTime, keyboard: .numbersAndPunctuation)
-                NightField(title: optimizeFocus ? "Duration min (120 if blank)" : "Duration min (optional)", text: $newDuration, keyboard: .numberPad)
-                NightField(title: "Location (optional)", text: $newLocation)
-                VStack(alignment: .leading, spacing: 8) {
-                    NightChip(label: "Optimize for focus", on: optimizeFocus) {
-                        optimizeFocus.toggle()
-                        if !optimizeFocus { scheduleBreak = false }
-                    }
-                    if optimizeFocus {
-                        NightChip(label: "Schedule break", on: scheduleBreak) { scheduleBreak.toggle() }
-                    }
-                }
-                if optimizeFocus {
-                    Text(scheduleBreak
-                         ? "25m focus · 5m rest, skips meetings, then a longer break after the sprints you set. Duration is the full work window."
-                         : "Splits into 25m focus and 5m rest, and skips calendar meetings in that window. Duration is the full work block — e.g. 480 for 8 hours.")
-                        .font(.system(size: 12))
-                        .foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if optimizeFocus, scheduleBreak {
-                    HStack(spacing: 8) {
-                        NightField(title: "Sprints before break", text: $breakAfterSprints, keyboard: .numberPad)
-                        NightField(title: "Break minutes", text: $breakMinutes, keyboard: .numberPad)
-                    }
-                }
-                Color.clear
-                    .frame(height: 0)
-                    .onAppear { newRepeat = defaultRepeat }
-            }
-        }
-        .padding(16)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-    }
-
-    private func scheduleMeta(time: String?, duration: Int?, location: String?, focus: FocusSettings?, extra: String?) -> String {
-        var parts: [String] = []
-        if let extra, !extra.isEmpty { parts.append(extra) }
-        if let time, !time.isEmpty { parts.append(time) }
-        if let duration { parts.append("\(duration)m") }
-        if let focus {
-            parts.append("focus \(focus.focusMinutes)/\(focus.restMinutes)")
-            if let every = focus.breakEverySprints, let minutes = focus.breakMinutes {
-                parts.append("break \(every)×\(minutes)m")
-            }
-        }
-        if let location, !location.isEmpty { parts.append(location) }
-        return parts.joined(separator: " · ")
-    }
-
-    private func kindLabel(_ kind: String) -> String {
-        switch kind {
-        case "activity": "ToDo"
-        case "plan": "Plan"
-        case "calendar": "Calendar"
-        case "focus": "Focus"
-        case "rest": "Rest"
-        case "break": "Break"
-        default: kind.capitalized
-        }
-    }
-
-    private func dayItemSubtitle(_ item: DayItem) -> String {
-        var parts = [kindLabel(item.kind)]
-        if item.kind == "calendar", item.time == nil { parts.append("All day") }
-        if let time = item.time, !time.isEmpty { parts.append(time) }
-        if let minutes = item.durationMinutes { parts.append("\(minutes)m") }
-        if let location = item.location, !location.isEmpty { parts.append(location) }
-        if item.kind == "calendar", let name = calendar.events.first(where: { $0.id == item.id })?.calendarName, !name.isEmpty {
-            parts.append(name)
-        }
-        return parts.joined(separator: " · ")
-    }
-
-    private func empty(_ text: String) -> some View {
-        Text(text)
-            .font(TypeScale.body)
-            .foregroundStyle(Theme.muted)
-            .padding(20)
+    private func formatGoalNumber(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(format: "%g", value)
     }
 
     private func weekDays(around key: String) -> [String] {

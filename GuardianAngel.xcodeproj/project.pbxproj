@@ -28,6 +28,9 @@
 		70529B3E270824F8F416F0E6 /* AssistView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42DB76BC353B783EC1E3FF42 /* AssistView.swift */; };
 		778251B17203CECC2F019CD4 /* HealthReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D120B36AAACB9505953820 /* HealthReading.swift */; };
 		8A1F6D43E9C27B50A4D18F22 /* DayTimelineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4C90E17A2D65F38C1E70A55 /* DayTimelineView.swift */; };
+		1D9F70A2E8C46B31A7F15D90 /* RoutineEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8E3A17B4D90F26A1B55C044 /* RoutineEditor.swift */; };
+		7A2E91C04F8B36D1A9C45E12 /* ActivityEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = D4F81C2A9E3B47C0B1A25D90 /* ActivityEditor.swift */; };
+		8B3F02D15E9C47A2B0D56F23 /* GoalEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5A92B3C0D1E48F7A6B34C81 /* GoalEditor.swift */; };
 		3F7D2A91C5E84B06D9A12E44 /* FocusEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E8A1C4B9D203F57A1B48C90 /* FocusEngine.swift */; };
 		7825F07055679568A35906B0 /* WellnessStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73EA30D31FFBC8B5441AEECB /* WellnessStore.swift */; };
 		8200996BCF4DA1D6341CA44A /* SessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E319D36DD8A9E2BB01AD15C /* SessionStore.swift */; };
@@ -48,6 +51,9 @@
 /* Begin PBXFileReference section */
 		0553F5683EAF8E3B4EEB736D /* DayPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayPlan.swift; sourceTree = "<group>"; };
 		B4C90E17A2D65F38C1E70A55 /* DayTimelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayTimelineView.swift; sourceTree = "<group>"; };
+		C8E3A17B4D90F26A1B55C044 /* RoutineEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutineEditor.swift; sourceTree = "<group>"; };
+		D4F81C2A9E3B47C0B1A25D90 /* ActivityEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityEditor.swift; sourceTree = "<group>"; };
+		E5A92B3C0D1E48F7A6B34C81 /* GoalEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalEditor.swift; sourceTree = "<group>"; };
 		6E8A1C4B9D203F57A1B48C90 /* FocusEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusEngine.swift; sourceTree = "<group>"; };
 		3C91F0A82B4E6D119A07C5E1 /* HabitNotificationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HabitNotificationStore.swift; sourceTree = "<group>"; };
 		106AEA0E91C8BF47B9F9E5C0 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
@@ -230,6 +236,9 @@
 			children = (
 				A2F77B899DC6C994B1614C82 /* HabitsView.swift */,
 				B4C90E17A2D65F38C1E70A55 /* DayTimelineView.swift */,
+				C8E3A17B4D90F26A1B55C044 /* RoutineEditor.swift */,
+				D4F81C2A9E3B47C0B1A25D90 /* ActivityEditor.swift */,
+				E5A92B3C0D1E48F7A6B34C81 /* GoalEditor.swift */,
 			);
 			path = Habits;
 			sourceTree = "<group>";
@@ -367,6 +376,9 @@
 				5B1ADF9001F9946A8080C865 /* CoachContext.swift in Sources */,
 				91884DFA4965D512CA54BBA7 /* DayPlan.swift in Sources */,
 				8A1F6D43E9C27B50A4D18F22 /* DayTimelineView.swift in Sources */,
+				1D9F70A2E8C46B31A7F15D90 /* RoutineEditor.swift in Sources */,
+				7A2E91C04F8B36D1A9C45E12 /* ActivityEditor.swift in Sources */,
+				8B3F02D15E9C47A2B0D56F23 /* GoalEditor.swift in Sources */,
 				3F7D2A91C5E84B06D9A12E44 /* FocusEngine.swift in Sources */,
 				6185BEEAE4F958E265FC9BA0 /* FinanceView.swift in Sources */,
 				149BAE7E180C2AA8671691FE /* FoodView.swift in Sources */,

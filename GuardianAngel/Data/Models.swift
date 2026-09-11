@@ -69,12 +69,37 @@ enum MealType: String, CaseIterable, Identifiable, Codable {
     }
 }
 
-enum RepeatPattern: String, Codable, Hashable {
+enum RepeatPattern: String, Codable, Hashable, CaseIterable {
     case none, daily, weekdays, weekly, custom
 }
 
-enum HabitKind: String, Codable {
+enum HabitKind: String, Codable, CaseIterable {
     case positive, negative
+}
+
+enum DayPeriod: String, Codable, CaseIterable, Identifiable {
+    case morning, afternoon, evening, anytime
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .morning: "Morning"
+        case .afternoon: "Afternoon"
+        case .evening: "Evening"
+        case .anytime: "Any time"
+        }
+    }
+}
+
+enum TaskPriority: String, Codable, CaseIterable, Identifiable {
+    case low, medium, high
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+}
+
+struct Subtask: Identifiable, Hashable, Codable {
+    var id: String
+    var title: String
+    var done: Bool
 }
 
 struct JournalEntry: Identifiable, Hashable, Codable {
@@ -121,8 +146,17 @@ struct Habit: Identifiable, Hashable, Codable {
     var period: String?
     var location: String?
     var createdAt: String?
+    var targetMinutesPerDay: Int? = nil
+    var timesPerDay: Int? = nil
+    var reminder: String? = nil
+    var subtasks: [Subtask] = []
+    var tags: [String] = []
+    var priority: TaskPriority = .medium
+    var goalId: String? = nil
 
     var focusSettings: FocusSettings? { FocusSettings.parse(from: note) }
+    var userNote: String? { FocusSettings.stripped(note) }
+    var resolvedPeriod: DayPeriod { periodFromFields(time: time, period: period) }
 }
 
 struct ActivityItem: Identifiable, Hashable, Codable {
@@ -139,8 +173,16 @@ struct ActivityItem: Identifiable, Hashable, Codable {
     var location: String?
     var bucket: String
     var createdAt: String
+    var timesPerDay: Int? = nil
+    var reminder: String? = nil
+    var subtasks: [Subtask] = []
+    var tags: [String] = []
+    var priority: TaskPriority = .medium
+    var goalId: String? = nil
 
     var focusSettings: FocusSettings? { FocusSettings.parse(from: note) }
+    var userNote: String? { FocusSettings.stripped(note) }
+    var resolvedPeriod: DayPeriod { periodFromFields(time: time, period: period) }
 }
 
 struct DayCompletion: Identifiable, Hashable, Codable {
@@ -150,12 +192,30 @@ struct DayCompletion: Identifiable, Hashable, Codable {
     var date: String
 }
 
+struct GoalReflection: Hashable, Codable, Equatable {
+    var importance: String?
+    var gains: String?
+    var price: String?
+    var risks: String?
+    var obstacles: String?
+}
+
 struct Goal: Identifiable, Hashable, Codable {
     var id: String
     var title: String
     var currentValue: Double
     var targetValue: Double?
     var completed: Bool
+    var description: String? = nil
+    var source: String = "behavior"
+    var unit: String? = nil
+    var dueDate: String? = nil
+    var startDate: String? = nil
+    var startingValue: Double? = nil
+    var project: String? = nil
+    var reflection: GoalReflection? = nil
+    var createdAt: String = ""
+    var imageColor: String? = nil
 }
 
 struct FoodLog: Identifiable, Hashable, Codable {
@@ -231,6 +291,7 @@ struct DayItem: Identifiable {
     var parentKind: String? = nil
     var sprintIndex: Int? = nil
     var sprintTotal: Int? = nil
+    var identity: String { "\(kind)-\(id)" }
 }
 
 func weekday(of key: String) -> Int {
@@ -253,6 +314,64 @@ func clockFromMinutes(_ minutes: Int) -> String {
     return String(format: "%02d:%02d", wrapped / 60, wrapped % 60)
 }
 
+func periodFromFields(time: String?, period: String?) -> DayPeriod {
+    if let hour = time.flatMap({ Int($0.prefix(2)) }) {
+        if hour < 12 { return .morning }
+        if hour < 17 { return .afternoon }
+        return .evening
+    }
+    return DayPeriod(rawValue: period ?? "") ?? .anytime
+}
+
+func repeatLabel(_ pattern: RepeatPattern, weekday: Int?, weekdays: [Int]) -> String {
+    switch pattern {
+    case .none: return "One time"
+    case .daily: return "Every day"
+    case .weekdays: return "Every weekday"
+    case .weekly:
+        let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        if let weekday, weekday >= 0, weekday < names.count { return "Every \(names[weekday])" }
+        return "Weekly"
+    case .custom:
+        if weekdays.isEmpty { return "Select days" }
+        if weekdays.count == 7 { return "Every day" }
+        let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        if weekdays.count == 5, weekdays.allSatisfy({ $0 >= 1 && $0 <= 5 }) { return "Weekdays" }
+        return weekdays.sorted().compactMap { names.indices.contains($0) ? names[$0] : nil }.joined(separator: ", ")
+    }
+}
+
+func parseDurationInput(_ raw: String) -> Int? {
+    let text = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    guard !text.isEmpty else { return nil }
+    if let match = text.range(of: #"^(\d+)\s*h(?:\s*(\d+)\s*m)?$"#, options: .regularExpression) {
+        let parts = String(text[match]).split { !$0.isNumber }.compactMap { Int($0) }
+        let hours = parts.first ?? 0
+        let mins = parts.count > 1 ? parts[1] : 0
+        let total = hours * 60 + mins
+        return total > 0 ? total : nil
+    }
+    if let match = text.range(of: #"^(\d+):(\d{1,2})$"#, options: .regularExpression) {
+        let parts = String(text[match]).split(separator: ":").compactMap { Int($0) }
+        guard parts.count == 2 else { return nil }
+        let total = parts[0] * 60 + parts[1]
+        return total > 0 ? total : nil
+    }
+    if let match = text.range(of: #"^(\d+)\s*m?$"#, options: .regularExpression) {
+        let total = Int(text[match].filter(\.isNumber)) ?? 0
+        return total > 0 ? total : nil
+    }
+    return nil
+}
+
+func formatDurationMinutes(_ minutes: Int?) -> String {
+    guard let minutes, minutes > 0 else { return "" }
+    if minutes < 60 { return "\(minutes)m" }
+    let hours = minutes / 60
+    let mins = minutes % 60
+    return mins > 0 ? "\(hours)h \(mins)m" : "\(hours)h"
+}
+
 func matchesSchedule(repeat pattern: RepeatPattern, date: String, weekdayTarget: Int?, weekdays: [Int], dueDate: String?) -> Bool {
     switch pattern {
     case .none:
@@ -272,6 +391,7 @@ func matchesSchedule(repeat pattern: RepeatPattern, date: String, weekdayTarget:
 }
 
 func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = nil, events: [CalendarEvent] = []) -> [DayItem] {
+    let restBusy = reservedRestWindows(data: data, plan: plan, date: date)
     let routines = data.habits
         .filter { matchesSchedule(repeat: $0.repeat, date: date, weekdayTarget: $0.repeatWeekday, weekdays: $0.repeatWeekdays, dueDate: nil) }
         .flatMap { habit in
@@ -285,7 +405,8 @@ func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = n
                 settings: habit.focusSettings,
                 date: date,
                 data: data,
-                events: events
+                events: events,
+                extraBusy: restBusy.filter { $0.id != habit.id }.map { ($0.start, $0.end) }
             )
         }
     let todos = data.activities
@@ -303,7 +424,8 @@ func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = n
                 settings: activity.focusSettings,
                 date: date,
                 data: data,
-                events: events
+                events: events,
+                extraBusy: restBusy.filter { $0.id != activity.id }.map { ($0.start, $0.end) }
             )
         }
     let planned = (plan?.blocks ?? []).map { block in
@@ -332,6 +454,40 @@ func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = n
     return (routines + todos + planned + meetings).sorted { ($0.time ?? "99") < ($1.time ?? "99") }
 }
 
+private func reservedRestWindows(data: AppData, plan: AppliedDayPlan?, date: String) -> [(id: String, start: Int, end: Int)] {
+    var busy: [(id: String, start: Int, end: Int)] = []
+
+    func add(id: String, title: String, time: String?, minutes: Int?) {
+        guard FocusEngine.isRestOverride(title), let start = minutesFromClock(time) else { return }
+        busy.append((id, start, start + max(1, minutes ?? 30)))
+    }
+
+    for block in plan?.blocks ?? [] {
+        add(id: block.id, title: block.title, time: block.time, minutes: block.minutes)
+    }
+    for habit in data.habits {
+        guard matchesSchedule(
+            repeat: habit.repeat,
+            date: date,
+            weekdayTarget: habit.repeatWeekday,
+            weekdays: habit.repeatWeekdays,
+            dueDate: nil
+        ) else { continue }
+        add(id: habit.id, title: habit.name, time: habit.time, minutes: habit.durationMinutes)
+    }
+    for activity in data.activities where !DayPlanEngine.isPlanGenerated(activity) && activity.bucket != "someday" {
+        guard matchesSchedule(
+            repeat: activity.repeat,
+            date: date,
+            weekdayTarget: activity.repeatWeekday,
+            weekdays: activity.repeatWeekdays,
+            dueDate: activity.dueDate
+        ) else { continue }
+        add(id: activity.id, title: activity.title, time: activity.time, minutes: activity.durationMinutes)
+    }
+    return busy
+}
+
 private func scheduledItems(
     id: String,
     kind: String,
@@ -342,7 +498,8 @@ private func scheduledItems(
     settings: FocusSettings?,
     date: String,
     data: AppData,
-    events: [CalendarEvent]
+    events: [CalendarEvent],
+    extraBusy: [(Int, Int)]
 ) -> [DayItem] {
     let parentDone = data.dayCompletions.contains { $0.kind == kind && $0.refId == id && $0.date == date }
     if let settings, let time, minutesFromClock(time) != nil {
@@ -354,6 +511,7 @@ private func scheduledItems(
             durationMinutes: window,
             settings: settings,
             events: events,
+            extraBusy: extraBusy,
             date: date
         )
         if !blocks.isEmpty {
@@ -388,6 +546,25 @@ private func scheduledItems(
             durationMinutes: durationMinutes
         )
     ]
+}
+
+func isActivityCompleted(_ activity: ActivityItem, in data: AppData) -> Bool {
+    data.dayCompletions.contains { $0.kind == "activity" && $0.refId == activity.id }
+}
+
+func activityListMeta(_ activity: ActivityItem) -> String {
+    if activity.bucket == "someday" && activity.repeat == .none { return "Someday" }
+    if let due = activity.dueDate, activity.repeat == .none {
+        return shortDateLabel(due)
+    }
+    return repeatLabel(activity.repeat, weekday: activity.repeatWeekday, weekdays: activity.repeatWeekdays)
+}
+
+func shortDateLabel(_ key: String) -> String {
+    let formatter = DateFormatter()
+    formatter.dateFormat = "yyyy-MM-dd"
+    guard let date = formatter.date(from: String(key.prefix(10))) else { return key }
+    return date.formatted(.dateTime.month(.abbreviated).day().year())
 }
 
 func collapsedScheduleItems(_ items: [DayItem]) -> [DayItem] {
