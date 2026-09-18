@@ -39,6 +39,7 @@ struct GuardianAngelApp: App {
                 .onChange(of: scenePhase) { _, phase in
                     guard phase == .active, session.isSignedIn else { return }
                     Task {
+                        await session.refreshSession()
                         await health.handleForeground(api: session.api)
                         await notifications.sync(data: appData.data, plans: appData.appliedPlans, events: calendar.events)
                     }

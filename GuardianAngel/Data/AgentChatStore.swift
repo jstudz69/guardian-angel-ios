@@ -41,13 +41,13 @@ final class AgentChatStore {
         if CoachContext.isGoalPlan(trimmed) {
             let active = data.goals.filter { !$0.completed }
             if let goal = CoachContext.parseGoalTitle(trimmed, goals: active) {
-                let plan = generateGoalPlan(for: goal)
+                let plan = generateGoalPlan(for: goal, checkInWeekday: data.weeklyCheckInWeekday)
                 store.saveGoalPlan(plan)
                 messages.append(
                     ChatMessage(
                         id: newId(),
                         role: "assistant",
-                        text: "I broke “\(goal.title)” into \(plan.steps.count) little victories. Check Habits → Goals — mark them off one at a time instead of chasing the whole number."
+                        text: "I broke “\(goal.title)” into \(plan.steps.count) weekly goals. Check Habits → Goals — open this week’s target and mark it off when it’s done."
                     )
                 )
             } else {
@@ -55,7 +55,7 @@ final class AgentChatStore {
                     ChatMessage(
                         id: newId(),
                         role: "assistant",
-                        text: "Add a goal first, then ask me to break it into little victories."
+                        text: "Add a goal first, then ask me to break it into weekly goals."
                     )
                 )
             }

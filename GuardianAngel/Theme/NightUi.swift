@@ -136,11 +136,11 @@ struct NightAction: View {
 }
 
 enum NightUrgency {
-    case high, mid, low
+    case high, mid, low, alert
 
     var mark: String {
         switch self {
-        case .high: "▲"
+        case .high, .alert: "▲"
         case .mid: "●"
         case .low: "—"
         }
@@ -151,6 +151,7 @@ enum NightUrgency {
         case .high: Theme.lime
         case .mid: Theme.amber
         case .low: Theme.quiet
+        case .alert: Theme.coral
         }
     }
 }
@@ -184,7 +185,7 @@ struct NightSignalRow: View {
                 VStack(alignment: .trailing, spacing: 3) {
                     Text(value)
                         .font(.system(size: 19, weight: .medium))
-                        .foregroundStyle(highlight || urgency == .high ? Theme.lime : urgency == .mid ? Theme.amber : Theme.text)
+                        .foregroundStyle(valueColor)
                     Text(delta)
                         .font(TypeScale.kicker)
                         .foregroundStyle(Theme.dim)
@@ -192,15 +193,22 @@ struct NightSignalRow: View {
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 12)
-            .background(highlight ? Theme.urgentFill : Color.clear)
+            .background(highlight ? (urgency == .alert ? Theme.coral.opacity(0.08) : Theme.urgentFill) : Color.clear)
             .overlay(alignment: .leading) {
                 if highlight {
-                    Rectangle().fill(Theme.lime).frame(width: 3)
+                    Rectangle().fill(urgency == .alert ? Theme.coral : Theme.lime).frame(width: 3)
                 }
             }
             .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         }
         .buttonStyle(.plain)
+    }
+
+    private var valueColor: Color {
+        if urgency == .alert { return Theme.coral }
+        if highlight || urgency == .high { return Theme.lime }
+        if urgency == .mid { return Theme.amber }
+        return Theme.text
     }
 }
 

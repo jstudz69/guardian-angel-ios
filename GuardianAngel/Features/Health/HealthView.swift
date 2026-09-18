@@ -77,6 +77,15 @@ struct HealthView: View {
                         .padding(20)
                         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
 
+                        VStack(alignment: .leading, spacing: 6) {
+                            NightKicker(text: "Tonight", color: Theme.lime)
+                            Text(reading.tonight)
+                                .font(.system(size: 14))
+                                .foregroundStyle(Theme.text.opacity(0.8))
+                        }
+                        .padding(20)
+                        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+
                         if !reading.connected {
                             VStack(alignment: .leading, spacing: 12) {
                                 NightAction(label: syncing || health.isUploading ? "Uploading…" : "Connect Apple Health", enabled: !syncing && !health.isUploading) {
@@ -116,28 +125,37 @@ struct HealthView: View {
                                 .foregroundStyle(Theme.amber)
                                 .padding(20)
                         }
-                        if let error = error ?? health.lastError {
+                        if let error = visibleError {
                             Text(error).font(.system(size: 13)).foregroundStyle(Theme.coral).padding(20)
                         }
-
-                        VStack(alignment: .leading, spacing: 6) {
-                            NightKicker(text: "Tonight", color: Theme.lime)
-                            Text(reading.tonight)
-                                .font(.system(size: 14))
-                                .foregroundStyle(Theme.text.opacity(0.8))
-                        }
-                        .padding(20)
-                        .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
                     }
                     .padding(.bottom, 88)
                 }
                 .refreshable {
+                    await session.refreshSession()
                     await health.push(days: 7, force: true)
                 }
             }
         }
         .background(Theme.bg)
-        .task { await health.handleForeground(api: session.api) }
+        .task {
+            await session.refreshSession()
+            await health.handleForeground(api: session.api)
+        }
+    }
+
+    private var visibleError: String? {
+        let message = error ?? health.lastError
+        guard let message, !Self.isSessionError(message) else { return nil }
+        return message
+    }
+
+    private static func isSessionError(_ message: String) -> Bool {
+        let text = message.lowercased()
+        return (text.contains("session") && (text.contains("invalid") || text.contains("expired") || text.contains("missing")))
+            || text.contains("jwt")
+            || text.contains("sign in required")
+            || text.contains("unauthorized")
     }
 
     private func ringButton(
@@ -162,22 +180,7 @@ struct HealthView: View {
     }
 
     private func nutrition(_ today: FoodTotals) -> some View {
-        let series = (0 ..< 7).reversed().map { offset -> (String, FoodTotals) in
-            let day = addDays(dateKey(), -offset)
-            return (day, dailyFoodTotals(store.data.foodLogs, date: day))
-        }
-        let calorieTrace = nutritionTrace(series.map { $0.1.calories }, goal: MacroGoals.calories)
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                NightKicker(text: "Today’s food")
-                Spacer()
-                NightKicker(text: today.count == 0 ? "not logged" : "\(Int(today.calories)) kcal")
-            }
-            Text("Calories and macros from meals you logged in Food. This is not an Apple Health metric.")
-                .font(.system(size: 13))
-                .foregroundStyle(Theme.muted)
-            HealthSparkline(trace: calorieTrace, color: Theme.lime)
-                .frame(height: 36)
+        VStack(alignment: .leading, spacing: 12) {
             EnergyGaugeView(value: today.calories, goal: MacroGoals.calories)
             HStack(spacing: 12) {
                 FoodPieMeter(title: "Protein", value: today.proteinG, goal: MacroGoals.proteinG, unit: "g", color: Theme.lime)
@@ -189,20 +192,14 @@ struct HealthView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
 
-    private func nutritionTrace(_ values: [Double], goal: Double) -> HealthStressTrace {
-        let points = values.enumerated().map { index, value -> CGPoint in
-            let scaled = goal > 0 ? min(18, max(3, 18 - (value / goal) * 14)) : 12
-            return CGPoint(x: CGFloat(index) / 6 * 600, y: scaled)
-        }
-        let peak = points.min { $0.y < $1.y } ?? CGPoint(x: 0, y: 12)
-        return HealthStressTrace(points: points, peak: peak, current: points.last ?? peak)
-    }
-
     private func sync() async {
         syncing = true
         error = nil
+        await session.refreshSession()
         await health.push(days: 7, force: true)
-        error = health.lastError
+        if let message = health.lastError, !Self.isSessionError(message) {
+            error = message
+        }
         syncing = false
     }
 }

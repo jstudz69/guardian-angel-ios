@@ -62,15 +62,21 @@ final class WellnessStore {
                 lastFingerprint = local.dataFingerprint
             }
             let message = error.localizedDescription
-            let unavailable = message.localizedCaseInsensitiveContains("failed to analyze")
+            let limited = {
+                if case .rateLimited = error as? APIClientError { return true }
+                return false
+            }()
+            let unavailable = limited
+                || message.localizedCaseInsensitiveContains("failed to analyze")
                 || message.localizedCaseInsensitiveContains("timed out")
                 || message.localizedCaseInsensitiveContains("timeout")
                 || message.contains("502")
                 || message.contains("503")
                 || message.contains("500")
                 || message.localizedCaseInsensitiveContains("credit")
+                || message.localizedCaseInsensitiveContains("today's wellness")
             if unavailable {
-                lastError = "Using a local read until the coach is back."
+                lastError = limited ? message : "Using a local read until the coach is back."
             } else {
                 lastError = message
             }

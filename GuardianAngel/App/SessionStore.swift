@@ -19,8 +19,15 @@ final class SessionStore {
     private(set) var client: SupabaseClient?
 
     var api: APIClient {
-        APIClient(accessToken: { [weak self] in self?.accessToken })
+        APIClient(
+            accessToken: { [weak self] in self?.accessToken },
+            refreshAccessToken: { [weak self] in
+                await self?.refreshSession()
+            }
+        )
     }
+
+    private var authListener: Task<Void, Never>?
 
     init() {
         if let config = Self.cachedConfig(), let url = URL(string: config.url), !config.anonKey.isEmpty {
@@ -30,6 +37,7 @@ final class SessionStore {
             if let session = supabase.auth.currentSession, !session.isExpired {
                 apply(session: session)
             }
+            listenForAuthChanges()
             isBootstrapping = false
         }
     }
@@ -50,6 +58,7 @@ final class SessionStore {
                 client = Self.makeClient(url: url, anonKey: config.anonKey)
             }
             isConfigured = true
+            listenForAuthChanges()
             if let client {
                 do {
                     let session = try await client.auth.session
@@ -67,6 +76,18 @@ final class SessionStore {
             lastError = error.localizedDescription
             if client == nil {
                 isConfigured = false
+            }
+        }
+    }
+
+    func refreshSession() async {
+        guard let client else { return }
+        do {
+            let session = try await client.auth.session
+            apply(session: session)
+        } catch {
+            if isSignedIn {
+                lastError = error.localizedDescription
             }
         }
     }
@@ -162,6 +183,16 @@ final class SessionStore {
                 emitLocalSessionAsInitialSession: true
             ))
         )
+    }
+
+    private func listenForAuthChanges() {
+        guard let client, authListener == nil else { return }
+        authListener = Task { [weak self] in
+            for await (_, session) in client.auth.authStateChanges {
+                guard let session else { continue }
+                await self?.apply(session: session)
+            }
+        }
     }
 
     private func apply(session: Session) {

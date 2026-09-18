@@ -282,25 +282,39 @@ struct APIMessage: Decodable {
 
 enum APIClientError: LocalizedError {
     case badStatus(Int, String)
+    case rateLimited(String, retryAfter: TimeInterval?)
     case invalidURL
     case notConfigured
 
     var errorDescription: String? {
         switch self {
         case .badStatus(_, let message): message
+        case .rateLimited(let message, _): message
         case .invalidURL: "Could not build API URL"
         case .notConfigured: "Sign-in is not configured on the server."
         }
     }
 }
 
+private struct APIErrorBody: Decodable {
+    var error: String?
+    var code: String?
+    var retryAfter: Double?
+}
+
 struct APIClient {
     var baseURL: URL
     var accessToken: () -> String?
+    var refreshAccessToken: (() async -> Void)?
 
-    init(baseURL: URL = AppConfig.apiBaseURL, accessToken: @escaping () -> String? = { nil }) {
+    init(
+        baseURL: URL = AppConfig.apiBaseURL,
+        accessToken: @escaping () -> String? = { nil },
+        refreshAccessToken: (() async -> Void)? = nil
+    ) {
         self.baseURL = baseURL
         self.accessToken = accessToken
+        self.refreshAccessToken = refreshAccessToken
     }
 
     func health() async throws -> APIHealth {
@@ -514,7 +528,8 @@ struct APIClient {
         authorized: Bool,
         body: Data? = nil,
         timeout: TimeInterval = 15,
-        snakeCase: Bool = true
+        snakeCase: Bool = true,
+        retried: Bool = false
     ) async throws -> T {
         var request = URLRequest(url: url)
         request.httpMethod = method
@@ -524,10 +539,15 @@ struct APIClient {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = body
         }
-        if authorized, let token = accessToken() {
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        } else if authorized {
-            throw APIClientError.badStatus(401, "Sign in required.")
+        if authorized {
+            if accessToken() == nil, !retried {
+                await refreshAccessToken?()
+            }
+            if let token = accessToken() {
+                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            } else {
+                throw APIClientError.badStatus(401, "Sign in required.")
+            }
         }
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -538,8 +558,30 @@ struct APIClient {
             throw APIClientError.badStatus(status, "API returned HTML instead of JSON.")
         }
         if !(200 ..< 300).contains(status) {
-            let message = (try? JSONDecoder().decode(APIMessage.self, from: data))?.error
+            let errorBody = try? JSONDecoder().decode(APIErrorBody.self, from: data)
+            let message = errorBody?.error
+            if status == 401, authorized, !retried, refreshAccessToken != nil {
+                await refreshAccessToken?()
+                return try await self.request(
+                    url,
+                    method: method,
+                    authorized: authorized,
+                    body: body,
+                    timeout: timeout,
+                    snakeCase: snakeCase,
+                    retried: true
+                )
+            }
             if status == 401 { throw APIClientError.badStatus(401, message ?? "Sign in required.") }
+            if status == 429 {
+                let headerRetry = (response as? HTTPURLResponse)?
+                    .value(forHTTPHeaderField: "Retry-After")
+                    .flatMap(Double.init)
+                throw APIClientError.rateLimited(
+                    message ?? "Too many requests. Try again in a bit.",
+                    retryAfter: errorBody?.retryAfter ?? headerRetry
+                )
+            }
             throw APIClientError.badStatus(status, message ?? "API returned HTTP \(status)")
         }
         let decoder = JSONDecoder()

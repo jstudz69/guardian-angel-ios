@@ -333,6 +333,9 @@ struct FoodView: View {
     }
 
     private func friendlyFoodError(_ error: Error) async -> String {
+        if case .rateLimited(let message, _) = error as? APIClientError {
+            return message
+        }
         let message = error.localizedDescription
         let shouldProbe =
             message.localizedCaseInsensitiveContains("invalid ip")

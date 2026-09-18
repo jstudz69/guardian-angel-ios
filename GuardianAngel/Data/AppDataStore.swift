@@ -321,7 +321,7 @@ final class AppDataStore {
     }
 
     func recreateGoalPlan(for goal: Goal) {
-        saveGoalPlan(generateGoalPlan(for: goal))
+        saveGoalPlan(generateGoalPlan(for: goal, checkInWeekday: data.weeklyCheckInWeekday))
     }
 
     func toggleGoalPlanStep(goalId: String, stepId: String) {

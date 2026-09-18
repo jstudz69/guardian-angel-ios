@@ -120,7 +120,7 @@ final class HabitNotificationStore {
         comps.minute = 0
         let content = UNMutableNotificationContent()
         content.title = "Weekly check-in"
-        content.body = "How did habits and goals go this week? Open Goals and mark the little victories."
+        content.body = "How did habits and goals go this week? Open Goals and mark this week’s target."
         content.sound = .default
         content.userInfo = ["tab": "habits"]
         content.threadIdentifier = "habits"

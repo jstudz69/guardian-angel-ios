@@ -27,6 +27,8 @@ struct HomeView: View {
         let income = plaid.isConnected ? plaid.income(in: range) : periodTx.filter(\.isIncome).reduce(0) { $0 + $1.amount }
         let budgetTotal = data.budgets.reduce(0) { $0 + $1.monthlyLimit }
         let budgetPct = budgetTotal > 0 ? Int((spent / budgetTotal) * 100) : 0
+        let overBudget = budgetTotal > 0 && spent > budgetTotal
+        let vsBudget = budgetTotal - spent
         let todayJournals = data.journalEntries.filter { $0.createdAt.prefix(10) == today }
         let foodBlank = blankFoodDaysThisMonth(data.foodLogs.map(\.date), today: today)
         let streak = habitStreak(from: data, today: today)
@@ -97,14 +99,14 @@ struct HomeView: View {
                     .padding(.bottom, 8)
 
                     NightSignalRow(
-                        urgency: budgetTotal > 0 && budgetPct >= 100 ? .high : budgetTotal > 0 && budgetPct >= 85 ? .mid : .low,
+                        urgency: overBudget ? .alert : budgetTotal > 0 && budgetPct >= 85 ? .mid : .low,
                         name: "Finance",
                         detail: budgetTotal > 0
                             ? "\(budgetPct)% of budget, \(daysLeftInMonth()) days left"
                             : spent > 0 ? "\(formatDollars(spent)) out, \(formatDollars(income)) in" : "No spending logged yet this period",
-                        value: spent > 0 ? formatDollars(spent) : "—",
+                        value: overBudget ? formatDollars(vsBudget) : spent > 0 ? formatDollars(spent) : "—",
                         delta: income > 0 ? "\(Int(spent / max(income, 1) * 100))% of in" : "no income",
-                        highlight: budgetTotal > 0 && budgetPct >= 100
+                        highlight: overBudget
                     ) { onOpenTab(.finance) }
 
                     NightSignalRow(

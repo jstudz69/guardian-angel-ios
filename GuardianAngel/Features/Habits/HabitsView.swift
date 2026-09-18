@@ -13,6 +13,7 @@ struct HabitsView: View {
     @State private var search = ""
     @State private var editor: HabitsEditor?
     @State private var applyingPlan = false
+    @State private var expandedGoalPlans: Set<String> = []
 
     private enum Sub: String, CaseIterable {
         case myDay = "My Day"
@@ -439,9 +440,9 @@ struct HabitsView: View {
                     .buttonStyle(.plain)
                     .contextMenu {
                         Button("Edit") { editor = .goal(goal) }
-                        Button("Ask coach for a plan") { store.recreateGoalPlan(for: goal) }
+                        Button("Ask coach for a plan") { askForGoalPlan(goal) }
                         if store.data.goalPlans.contains(where: { $0.id == goal.id }) {
-                            Button("Recreate plan") { store.recreateGoalPlan(for: goal) }
+                            Button("Recreate plan") { askForGoalPlan(goal) }
                             Button("Delete plan", role: .destructive) { store.deleteGoalPlan(goalId: goal.id) }
                         }
                         Button("Delete goal", role: .destructive) {
@@ -483,56 +484,119 @@ struct HabitsView: View {
 
     private func goalPlanBlock(_ goal: Goal) -> some View {
         let plan = store.data.goalPlans.first { $0.id == goal.id }
+        let open = expandedGoalPlans.contains(goal.id)
+        let today = dateKey()
         return VStack(alignment: .leading, spacing: 10) {
             if let plan {
-                HStack {
-                    NightKicker(text: "Little victories · \(plan.completedCount)/\(plan.steps.count)", color: Theme.lime)
-                    Spacer()
-                    Button("Recreate") { store.recreateGoalPlan(for: goal) }
-                        .font(TypeScale.kicker)
-                        .foregroundStyle(Theme.lime)
-                    Button("Delete") { store.deleteGoalPlan(goalId: goal.id) }
-                        .font(TypeScale.kicker)
-                        .foregroundStyle(Theme.coral)
-                }
-                ForEach(plan.steps) { step in
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Button {
-                        store.toggleGoalPlanStep(goalId: goal.id, stepId: step.id)
+                        toggleGoalPlan(goal.id)
                     } label: {
-                        HStack(alignment: .top, spacing: 10) {
-                            ZStack {
-                                Rectangle()
-                                    .stroke(step.done ? Theme.lime : Theme.text.opacity(0.4), lineWidth: 1)
-                                    .background(step.done ? Theme.lime : Color.clear)
-                                    .frame(width: 18, height: 18)
-                                if step.done {
-                                    Text("✓").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.bg)
-                                }
-                            }
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(step.title)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .strikethrough(step.done)
-                                    .foregroundStyle(step.done ? Theme.faint : Theme.text)
-                                if let detail = step.detail, !detail.isEmpty {
-                                    Text(detail)
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(Theme.muted)
-                                }
-                            }
-                            Spacer()
+                        HStack {
+                            NightKicker(
+                                text: "Weekly plan · \(plan.completedCount)/\(plan.steps.count)",
+                                color: Theme.lime
+                            )
+                            Spacer(minLength: 8)
                         }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    if open {
+                        Button("Recreate") { askForGoalPlan(goal) }
+                            .font(TypeScale.kicker)
+                            .foregroundStyle(Theme.lime)
+                        Button("Delete") { store.deleteGoalPlan(goalId: goal.id) }
+                            .font(TypeScale.kicker)
+                            .foregroundStyle(Theme.coral)
+                    }
+                    Button {
+                        toggleGoalPlan(goal.id)
+                    } label: {
+                        Image(systemName: open ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Theme.dim)
+                            .frame(width: 22, height: 22)
                     }
                     .buttonStyle(.plain)
                 }
+
+                if open {
+                    ForEach(plan.steps) { step in
+                        goalPlanStepRow(goalId: goal.id, step: step, current: step.covers(today))
+                    }
+                } else if let focus = plan.focusedStep(on: today) {
+                    goalPlanStepRow(goalId: goal.id, step: focus, current: focus.covers(today), compact: true)
+                    if plan.steps.count > 1 {
+                        Button {
+                            toggleGoalPlan(goal.id)
+                        } label: {
+                            Text("\(plan.steps.count - 1) more weeks")
+                                .font(TypeScale.kicker)
+                                .foregroundStyle(Theme.faint)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             } else {
                 NightAction(label: "Ask coach for a plan") {
-                    store.recreateGoalPlan(for: goal)
+                    askForGoalPlan(goal)
                 }
             }
         }
         .padding(.horizontal, 20)
         .padding(.bottom, 16)
+    }
+
+    private func toggleGoalPlan(_ goalId: String) {
+        withAnimation(.easeInOut(duration: 0.18)) {
+            if expandedGoalPlans.contains(goalId) {
+                expandedGoalPlans.remove(goalId)
+            } else {
+                expandedGoalPlans.insert(goalId)
+            }
+        }
+    }
+
+    private func askForGoalPlan(_ goal: Goal) {
+        store.recreateGoalPlan(for: goal)
+    }
+
+    private func goalPlanStepRow(goalId: String, step: GoalPlanStep, current: Bool, compact: Bool = false) -> some View {
+        Button {
+            store.toggleGoalPlanStep(goalId: goalId, stepId: step.id)
+        } label: {
+            HStack(alignment: .top, spacing: 10) {
+                ZStack {
+                    Rectangle()
+                        .stroke(step.done ? Theme.lime : Theme.text.opacity(0.4), lineWidth: 1)
+                        .background(step.done ? Theme.lime : Color.clear)
+                        .frame(width: 18, height: 18)
+                    if step.done {
+                        Text("✓").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.bg)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 3) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(step.title)
+                            .font(.system(size: 14, weight: .medium))
+                            .strikethrough(step.done)
+                            .foregroundStyle(step.done ? Theme.faint : Theme.text)
+                        if current {
+                            NightKicker(text: "This week", color: Theme.lime)
+                        }
+                    }
+                    if let detail = step.detail, !detail.isEmpty {
+                        Text(detail)
+                            .font(.system(size: 12))
+                            .foregroundStyle(Theme.muted)
+                            .lineLimit(compact ? 2 : nil)
+                    }
+                }
+                Spacer()
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     private var activitiesPane: some View {

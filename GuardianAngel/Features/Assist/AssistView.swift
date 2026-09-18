@@ -58,7 +58,7 @@ struct AssistView: View {
                         if chat.messages.count <= 1 {
                             VStack(alignment: .leading, spacing: 8) {
                                 NightKicker(text: "Try saying")
-                    ForEach(["Plan my day", "Plan tomorrow", "Break my goal into little victories", "How is my spending looking?", "Log oatmeal for breakfast"], id: \.self) { prompt in
+                    ForEach(["Plan my day", "Plan tomorrow", "Break my goal into weekly goals", "How is my spending looking?", "Log oatmeal for breakfast"], id: \.self) { prompt in
                                     Button {
                                         Task { await send(prompt) }
                                     } label: {

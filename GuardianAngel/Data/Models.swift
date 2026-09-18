@@ -162,6 +162,7 @@ struct GoalPlanStep: Identifiable, Hashable, Codable {
     var title: String
     var detail: String?
     var done: Bool
+    var weekStart: String? = nil
 }
 
 struct GoalPlan: Identifiable, Hashable, Codable {
@@ -170,6 +171,20 @@ struct GoalPlan: Identifiable, Hashable, Codable {
     var createdAt: String
 
     var completedCount: Int { steps.filter(\.done).count }
+
+    func focusedStep(on day: String = dateKey()) -> GoalPlanStep? {
+        if let current = steps.first(where: { $0.covers(day) }) {
+            return current
+        }
+        return steps.first { !$0.done } ?? steps.last
+    }
+}
+
+extension GoalPlanStep {
+    func covers(_ day: String) -> Bool {
+        guard let weekStart else { return false }
+        return weekStart <= day && day <= addDays(weekStart, 6)
+    }
 }
 
 struct Budget: Identifiable, Hashable, Codable {
@@ -733,75 +748,195 @@ enum MacroGoals {
     static let fatG = 70.0
 }
 
-func generateGoalPlan(for goal: Goal) -> GoalPlan {
-    let unit = goal.unit?.trimmingCharacters(in: .whitespacesAndNewlines)
-    let unitLabel = (unit?.isEmpty == false) ? " \(unit!)" : ""
-    let start = goal.startingValue ?? 0
-    let current = goal.currentValue
-    let target = goal.targetValue
-    let startDate = parseDateKey(goal.startDate) ?? Date()
+func generateGoalPlan(for goal: Goal, checkInWeekday: Int = 0) -> GoalPlan {
+    let origin = max(parseDateKey(goal.startDate) ?? Date(), Calendar.current.startOfDay(for: Date()))
     let due = parseDateKey(goal.dueDate)
-    let daySpan = due.map { max(7, Calendar.current.dateComponents([.day], from: startDate, to: $0).day ?? 28) } ?? 28
-    let weeks = max(3, min(8, Int((Double(daySpan) / 7).rounded())))
+    let numeric = goal.targetValue.map { $0 > goal.currentValue } ?? false
+    let weekDates = planningWeekStarts(
+        from: origin,
+        due: due,
+        checkInWeekday: checkInWeekday,
+        minWeeks: numeric ? 1 : 4,
+        maxWeeks: numeric ? 12 : 6
+    )
+    let unitLabel = goalUnitLabel(goal.unit)
+    let steps: [GoalPlanStep]
+    if numeric, let target = goal.targetValue {
+        steps = numericWeeklySteps(
+            goal: goal,
+            target: target,
+            unitLabel: unitLabel,
+            weekDates: weekDates
+        )
+    } else {
+        steps = processWeeklySteps(goal: goal, weekDates: weekDates)
+    }
+    return GoalPlan(id: goal.id, steps: steps, createdAt: ISO8601DateFormatter().string(from: Date()))
+}
 
-    var steps: [GoalPlanStep] = [
-        GoalPlanStep(
+private func goalUnitLabel(_ unit: String?) -> String {
+    let trimmed = unit?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    return trimmed.isEmpty ? "" : " \(trimmed)"
+}
+
+private func planningWeekStarts(
+    from origin: Date,
+    due: Date?,
+    checkInWeekday: Int,
+    minWeeks: Int,
+    maxWeeks: Int
+) -> [Date] {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.firstWeekday = ((checkInWeekday % 7) + 7) % 7 + 1
+    let start = startOfPlanningWeek(origin, calendar: calendar)
+    let fallbackEnd = calendar.date(byAdding: .day, value: max(minWeeks, 6) * 7 - 1, to: start) ?? start
+    let last = startOfPlanningWeek(due.map { max($0, origin) } ?? fallbackEnd, calendar: calendar)
+    var starts: [Date] = []
+    var cursor = start
+    while starts.count < max(1, maxWeeks) {
+        starts.append(cursor)
+        guard let next = calendar.date(byAdding: .day, value: 7, to: cursor), next > cursor else { break }
+        if next > last, starts.count >= minWeeks { break }
+        cursor = next
+    }
+    return starts
+}
+
+private func startOfPlanningWeek(_ date: Date, calendar: Calendar) -> Date {
+    let comps = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
+    return calendar.date(from: comps).map { calendar.startOfDay(for: $0) } ?? calendar.startOfDay(for: date)
+}
+
+private func numericWeeklySteps(
+    goal: Goal,
+    target: Double,
+    unitLabel: String,
+    weekDates: [Date]
+) -> [GoalPlanStep] {
+    let current = goal.currentValue
+    let marks = weeklyTargetMarks(from: current, to: target, weeks: weekDates.count)
+    var previous = current
+    return zip(weekDates.prefix(marks.count), marks).enumerated().map { index, pair in
+        let (weekStart, mark) = pair
+        let delta = mark - previous
+        previous = mark
+        return GoalPlanStep(
             id: newId(),
-            title: "Win #1 — show up once",
-            detail: "Spend 10 focused minutes on “\(goal.title)” this week. That’s the whole job.",
-            done: false
+            title: "Week of \(monthDayLabel(weekStart)) — \(formatGoalNumber(mark))\(unitLabel)",
+            detail: weeklyDetail(
+                "This week (\(weekSpanLabel(weekStart))): add \(formatGoalNumber(delta))\(unitLabel). Land at \(formatGoalNumber(mark))\(unitLabel) — that’s the only number.",
+                hint: goalHint(goal, week: index, total: marks.count)
+            ),
+            done: false,
+            weekStart: dateKey(weekStart)
+        )
+    }
+}
+
+private func processWeeklySteps(goal: Goal, weekDates: [Date]) -> [GoalPlanStep] {
+    let name = goal.title
+    let obstacle = cleanedPlanText(goal.reflection?.obstacles)
+    let beats: [(title: String, detail: String)] = [
+        (
+            "First complete pass",
+            "Finish one smallest version of “\(name)” this week. One session counts; don’t chase the whole goal."
         ),
-        GoalPlanStep(
-            id: newId(),
-            title: "Win #2 — attach a cue",
-            detail: "Link a short routine to this goal so it lands on My Day instead of living in your head.",
-            done: false
+        (
+            "Three days on",
+            "Repeat that same small version of “\(name)” on three different days this week."
+        ),
+        (
+            "Clear the first two minutes",
+            obstacle.map { "Shrink the start so this can’t stop you: \($0)" }
+                ?? "Set the cue, time, and place for “\(name)” before the week starts."
+        ),
+        (
+            "Increase the dose",
+            "Keep the same slot for “\(name)”. Add one extra day or 10 more minutes — not a new system."
+        ),
+        (
+            "Protect the week",
+            "If a day slips, reschedule inside this week. Missing the week is the only miss."
+        ),
+        (
+            "Keep what stuck",
+            "Drop anything that didn’t happen twice. Keep only the version of “\(name)” you’ll repeat next week."
         )
     ]
+    return weekDates.enumerated().map { index, weekStart in
+        let beat = beats[index % beats.count]
+        let extra = index >= beats.count ? "Same weekly dose as last week — no new rules." : nil
+        return GoalPlanStep(
+            id: newId(),
+            title: "Week of \(monthDayLabel(weekStart)) — \(beat.title)",
+            detail: weeklyDetail(
+                "\(weekSpanLabel(weekStart)). \(beat.detail)",
+                extra: extra,
+                hint: goalHint(goal, week: index, total: weekDates.count)
+            ),
+            done: false,
+            weekStart: dateKey(weekStart)
+        )
+    }
+}
 
-    if let target, target > start {
-        let remaining = max(0, target - current)
-        let chunk = remaining / Double(weeks)
-        for week in 1 ... weeks {
-            let mark = current + chunk * Double(week)
-            steps.append(
-                GoalPlanStep(
-                    id: newId(),
-                    title: "Week \(week) — \(formatGoalNumber(mark))\(unitLabel)",
-                    detail: "A little victory: move from \(formatGoalNumber(current)) toward \(formatGoalNumber(target))\(unitLabel). Don’t chase the whole number this week.",
-                    done: false
-                )
-            )
-        }
-    } else {
-        let beats = [
-            "Pick the smallest version you can finish in 15 minutes.",
-            "Repeat that small version on three different days.",
-            "Tell Guardian what got in the way — then shrink the next step.",
-            "Stack one recovery day so the plan doesn’t over-schedule you."
-        ]
-        for (index, beat) in beats.enumerated() {
-            steps.append(
-                GoalPlanStep(
-                    id: newId(),
-                    title: "Win #\(index + 3)",
-                    detail: beat,
-                    done: false
-                )
-            )
+private func weeklyTargetMarks(from current: Double, to target: Double, weeks: Int) -> [Double] {
+    let remaining = target - current
+    guard remaining > 0, weeks > 0 else { return [] }
+    let whole = current == current.rounded() && target == target.rounded()
+    if whole {
+        let total = Int(remaining.rounded())
+        let used = min(max(weeks, 1), max(total, 1))
+        let base = total / used
+        let extra = total % used
+        var running = Int(current.rounded())
+        return (0 ..< used).map { week in
+            running += base + (week < extra ? 1 : 0)
+            return Double(running)
         }
     }
+    return (1 ... weeks).map { week in
+        if week == weeks { return target }
+        let raw = current + remaining * Double(week) / Double(weeks)
+        return (raw * 10).rounded() / 10
+    }
+}
 
-    steps.append(
-        GoalPlanStep(
-            id: newId(),
-            title: "Weekly check-in",
-            detail: "On \(weekdayName(0)), look at what actually happened and keep only the steps that still fit your week.",
-            done: false
-        )
-    )
+private func weeklyDetail(_ lead: String, extra: String? = nil, hint: String? = nil) -> String {
+    [lead, extra ?? "", hint ?? ""]
+        .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        .filter { !$0.isEmpty }
+        .joined(separator: " ")
+}
 
-    return GoalPlan(id: goal.id, steps: steps, createdAt: ISO8601DateFormatter().string(from: Date()))
+private func goalHint(_ goal: Goal, week: Int, total: Int) -> String? {
+    if week == 0 { return cleanedPlanText(goal.description) }
+    if week == total - 1, let gains = cleanedPlanText(goal.reflection?.gains) {
+        return "Keep this in view: \(gains)"
+    }
+    return nil
+}
+
+private func cleanedPlanText(_ value: String?) -> String? {
+    guard let value else { return nil }
+    let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return nil }
+    let first = trimmed.split(separator: ".", maxSplits: 1, omittingEmptySubsequences: true).first.map(String.init) ?? trimmed
+    let clipped = first.count > 90 ? String(first.prefix(87)) + "…" : first
+    return clipped.hasSuffix(".") ? clipped : clipped + "."
+}
+
+private func monthDayLabel(_ date: Date) -> String {
+    date.formatted(.dateTime.month(.abbreviated).day())
+}
+
+private func weekSpanLabel(_ start: Date) -> String {
+    let calendar = Calendar.current
+    let end = calendar.date(byAdding: .day, value: 6, to: start) ?? start
+    if calendar.component(.month, from: start) == calendar.component(.month, from: end) {
+        return "\(monthDayLabel(start))–\(calendar.component(.day, from: end))"
+    }
+    return "\(monthDayLabel(start))–\(monthDayLabel(end))"
 }
 
 func formatGoalNumber(_ value: Double) -> String {

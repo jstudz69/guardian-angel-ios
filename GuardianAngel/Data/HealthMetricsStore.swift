@@ -66,10 +66,12 @@ final class HealthMetricsStore {
         do {
             try await HealthKitSync.syncLastDays(days, api: api)
             lastPush = Date()
-            await refresh(api: api)
         } catch {
-            lastError = error.localizedDescription
+            if !Self.isSessionError(error.localizedDescription) {
+                lastError = error.localizedDescription
+            }
         }
+        await refresh(api: api)
     }
 
     func refresh(api: APIClient) async {
@@ -83,9 +85,19 @@ final class HealthMetricsStore {
                 workouts = range.workouts
             }
         } catch {
-            lastError = error.localizedDescription
+            if !Self.isSessionError(error.localizedDescription) {
+                lastError = error.localizedDescription
+            }
         }
         isLoading = false
+    }
+
+    private static func isSessionError(_ message: String) -> Bool {
+        let text = message.lowercased()
+        return (text.contains("session") && (text.contains("invalid") || text.contains("expired") || text.contains("missing")))
+            || text.contains("jwt")
+            || text.contains("sign in required")
+            || text.contains("unauthorized")
     }
 
     private func startHeartbeat() {
