@@ -20,6 +20,7 @@ final class AppDataStore {
             return
         }
         loadAppliedPlans()
+        loadFinanceSettings()
         await refresh()
     }
 
@@ -57,8 +58,15 @@ final class AppDataStore {
                 activities: a.map(\.model),
                 dayCompletions: d.map(\.model),
                 goals: g.map(\.model),
-                foodLogs: f.map(\.model)
+                foodLogs: f.map(\.model),
+                categoryRules: data.categoryRules,
+                transactionOverrides: data.transactionOverrides,
+                transactionSplits: data.transactionSplits,
+                dismissedRecurring: data.dismissedRecurring,
+                goalPlans: data.goalPlans,
+                weeklyCheckInWeekday: data.weeklyCheckInWeekday
             )
+            await applyCategoryRules(persistMatches: true)
             await prunePlanActivities()
         } catch {
             lastError = error.localizedDescription
@@ -110,15 +118,27 @@ final class AppDataStore {
 
     func addTransaction(amount: Double, description: String, category: String, date: String, isIncome: Bool) async {
         guard let client, let userId else { return }
+        let manualPick = !isIncome && CategoryEngine.shouldKeepStored(category)
+        let resolved = isIncome
+            ? SpendCategory.income.rawValue
+            : (manualPick
+               ? category
+               : resolvedCategory(id: nil, name: description, merchant: nil, stored: category, isPlaid: false, isIncome: false))
         let tx = MoneyTransaction(
             id: newId(),
             amount: amount,
             description: description,
-            category: category,
+            category: resolved,
             date: date,
             isIncome: isIncome
         )
         data.transactions.insert(tx, at: 0)
+        if !isIncome {
+            data.transactionOverrides.append(
+                TransactionCategoryOverride(id: tx.id, category: resolved, manual: manualPick)
+            )
+            persistFinanceSettings()
+        }
         struct Write: Encodable {
             var user_id: String
             var id: String
@@ -154,7 +174,7 @@ final class AppDataStore {
             _ = existing
             return
         }
-        if SpendCategory.allCases.contains(where: { $0.label.caseInsensitiveCompare(trimmed) == .orderedSame || $0.rawValue == id }) {
+        if SpendCategory.allCases.contains(where: { $0.label.caseInsensitiveCompare(trimmed) == .orderedSame || $0.rawValue.caseInsensitiveCompare(trimmed) == .orderedSame || $0.rawValue == id }) {
             return
         }
         let slug = (id?.isEmpty == false ? id! : slugify(trimmed))
@@ -172,14 +192,226 @@ final class AppDataStore {
     }
 
     func updateTransactionCategory(id: String, category: String) async {
-        guard let client, let userId else { return }
+        await setTransactionCategory(id: id, category: category, manual: true)
+    }
+
+    func setTransactionCategory(id: String, category: String, manual: Bool) async {
+        let resolved = category.isEmpty ? SpendCategory.uncategorized.rawValue : category
+        let override = TransactionCategoryOverride(id: id, category: resolved, manual: manual)
+        if let index = data.transactionOverrides.firstIndex(where: { $0.id == id }) {
+            data.transactionOverrides[index] = override
+        } else {
+            data.transactionOverrides.append(override)
+        }
+        data.transactionSplits.removeAll { $0.id == id }
+        persistFinanceSettings()
+        if data.transactions.contains(where: { $0.id == id }) {
+            data.transactions = data.transactions.map {
+                $0.id == id
+                    ? MoneyTransaction(id: $0.id, amount: $0.amount, description: $0.description, category: resolved, date: $0.date, isIncome: $0.isIncome)
+                    : $0
+            }
+            guard let client, let userId else { return }
+            struct Write: Encodable { var category: String }
+            try? await client.from("transactions").update(Write(category: resolved)).eq("user_id", value: userId).eq("id", value: id).execute()
+        }
+    }
+
+    func deleteCustomCategory(id: String) async {
+        guard SpendCategory(rawValue: id) == nil else { return }
+        guard data.customCategories.contains(where: { $0.id == id }) else { return }
+        data.customCategories.removeAll { $0.id == id }
+        data.categoryRules.removeAll { $0.category == id }
+        data.transactionOverrides = data.transactionOverrides.map {
+            $0.category == id
+                ? TransactionCategoryOverride(id: $0.id, category: SpendCategory.uncategorized.rawValue, manual: $0.manual)
+                : $0
+        }
+        data.transactionSplits = data.transactionSplits.map { split in
+            TransactionSplit(
+                id: split.id,
+                allocations: split.allocations.map {
+                    $0.category == id
+                        ? CategoryAllocation(id: $0.id, category: SpendCategory.uncategorized.rawValue, amount: $0.amount)
+                        : $0
+                }
+            )
+        }
+        let moved = data.transactions.filter { $0.category == id }
         data.transactions = data.transactions.map {
-            $0.id == id ? MoneyTransaction(id: $0.id, amount: $0.amount, description: $0.description, category: category, date: $0.date, isIncome: $0.isIncome) : $0
+            $0.category == id
+                ? MoneyTransaction(id: $0.id, amount: $0.amount, description: $0.description, category: SpendCategory.uncategorized.rawValue, date: $0.date, isIncome: $0.isIncome)
+                : $0
         }
-        struct Write: Encodable {
-            var category: String
+        persistFinanceSettings()
+        guard let client, let userId else { return }
+        try? await client.from("custom_categories").delete().eq("user_id", value: userId).eq("id", value: id).execute()
+        struct Write: Encodable { var category: String }
+        for tx in moved {
+            try? await client.from("transactions").update(Write(category: SpendCategory.uncategorized.rawValue)).eq("user_id", value: userId).eq("id", value: tx.id).execute()
         }
-        try? await client.from("transactions").update(Write(category: category)).eq("user_id", value: userId).eq("id", value: id).execute()
+    }
+
+    func upsertCategoryRule(_ rule: CategoryRule) async {
+        let trimmed = rule.pattern.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !rule.category.isEmpty else { return }
+        let next = CategoryRule(id: rule.id, pattern: trimmed, category: rule.category)
+        if let index = data.categoryRules.firstIndex(where: { $0.id == next.id }) {
+            data.categoryRules[index] = next
+        } else {
+            data.categoryRules.append(next)
+        }
+        persistFinanceSettings()
+        await applyCategoryRules(persistMatches: true)
+    }
+
+    func setTransactionSplit(id: String, allocations: [CategoryAllocation]) async {
+        let cleaned = allocations.filter { $0.amount > 0.009 && !$0.category.isEmpty }
+        guard !cleaned.isEmpty else { return }
+        let split = TransactionSplit(id: id, allocations: cleaned)
+        if let index = data.transactionSplits.firstIndex(where: { $0.id == id }) {
+            data.transactionSplits[index] = split
+        } else {
+            data.transactionSplits.append(split)
+        }
+        let primary = cleaned.max(by: { $0.amount < $1.amount })?.category ?? SpendCategory.uncategorized.rawValue
+        let override = TransactionCategoryOverride(id: id, category: primary, manual: true)
+        if let index = data.transactionOverrides.firstIndex(where: { $0.id == id }) {
+            data.transactionOverrides[index] = override
+        } else {
+            data.transactionOverrides.append(override)
+        }
+        persistFinanceSettings()
+        if data.transactions.contains(where: { $0.id == id }) {
+            data.transactions = data.transactions.map {
+                $0.id == id
+                    ? MoneyTransaction(id: $0.id, amount: $0.amount, description: $0.description, category: primary, date: $0.date, isIncome: $0.isIncome)
+                    : $0
+            }
+            guard let client, let userId else { return }
+            struct Write: Encodable { var category: String }
+            try? await client.from("transactions").update(Write(category: primary)).eq("user_id", value: userId).eq("id", value: id).execute()
+        }
+    }
+
+    func dismissRecurring(id: String) {
+        if !data.dismissedRecurring.contains(id) {
+            data.dismissedRecurring.append(id)
+            persistFinanceSettings()
+        }
+    }
+
+    func setWeeklyCheckInWeekday(_ weekday: Int) {
+        data.weeklyCheckInWeekday = max(0, min(6, weekday))
+        persistFinanceSettings()
+    }
+
+    func saveGoalPlan(_ plan: GoalPlan) {
+        if let index = data.goalPlans.firstIndex(where: { $0.id == plan.id }) {
+            data.goalPlans[index] = plan
+        } else {
+            data.goalPlans.append(plan)
+        }
+        persistFinanceSettings()
+    }
+
+    func deleteGoalPlan(goalId: String) {
+        data.goalPlans.removeAll { $0.id == goalId }
+        persistFinanceSettings()
+    }
+
+    func recreateGoalPlan(for goal: Goal) {
+        saveGoalPlan(generateGoalPlan(for: goal))
+    }
+
+    func toggleGoalPlanStep(goalId: String, stepId: String) {
+        guard let planIndex = data.goalPlans.firstIndex(where: { $0.id == goalId }) else { return }
+        data.goalPlans[planIndex].steps = data.goalPlans[planIndex].steps.map { step in
+            guard step.id == stepId else { return step }
+            var next = step
+            next.done.toggle()
+            return next
+        }
+        persistFinanceSettings()
+    }
+
+    func deleteCategoryRule(id: String) async {
+        data.categoryRules.removeAll { $0.id == id }
+        persistFinanceSettings()
+        await applyCategoryRules(persistMatches: true)
+    }
+
+    func applyCategoryRules(persistMatches: Bool) async {
+        var changed: [MoneyTransaction] = []
+        data.transactions = data.transactions.map { tx in
+            if tx.isIncome { return tx }
+            if data.transactionOverrides.contains(where: { $0.id == tx.id && $0.manual }) { return tx }
+            if let rule = CategoryEngine.matchingRule(name: tx.description, merchant: nil, rules: data.categoryRules) {
+                guard tx.category != rule.category else { return tx }
+                let next = MoneyTransaction(
+                    id: tx.id,
+                    amount: tx.amount,
+                    description: tx.description,
+                    category: rule.category,
+                    date: tx.date,
+                    isIncome: tx.isIncome
+                )
+                changed.append(next)
+                return next
+            }
+            if data.transactionOverrides.contains(where: { $0.id == tx.id && !$0.manual }),
+               tx.category != SpendCategory.uncategorized.rawValue {
+                let next = MoneyTransaction(
+                    id: tx.id,
+                    amount: tx.amount,
+                    description: tx.description,
+                    category: SpendCategory.uncategorized.rawValue,
+                    date: tx.date,
+                    isIncome: tx.isIncome
+                )
+                changed.append(next)
+                return next
+            }
+            return tx
+        }
+        for tx in data.transactions where !tx.isIncome {
+            if data.transactionOverrides.contains(where: { $0.id == tx.id && $0.manual }) { continue }
+            if let rule = CategoryEngine.matchingRule(name: tx.description, merchant: nil, rules: data.categoryRules) {
+                let override = TransactionCategoryOverride(id: tx.id, category: rule.category, manual: false)
+                if let index = data.transactionOverrides.firstIndex(where: { $0.id == tx.id }) {
+                    if !data.transactionOverrides[index].manual {
+                        data.transactionOverrides[index] = override
+                    }
+                } else {
+                    data.transactionOverrides.append(override)
+                }
+            } else {
+                data.transactionOverrides.removeAll { $0.id == tx.id && !$0.manual }
+            }
+        }
+        persistFinanceSettings()
+        guard persistMatches, let client, let userId else { return }
+        struct Write: Encodable { var category: String }
+        for tx in changed {
+            try? await client.from("transactions").update(Write(category: tx.category)).eq("user_id", value: userId).eq("id", value: tx.id).execute()
+        }
+    }
+
+    func resolvedCategory(id: String?, name: String, merchant: String?, stored: String?, isPlaid: Bool, isIncome: Bool) -> String {
+        CategoryEngine.resolve(
+            event: MoneyEvent(
+                id: id ?? "",
+                date: "",
+                name: name,
+                merchant: merchant,
+                amount: 0,
+                isIncome: isIncome,
+                storedCategory: stored,
+                isPlaid: isPlaid
+            ),
+            overrides: data.transactionOverrides,
+            rules: data.categoryRules
+        )
     }
 
     func addActivity(
@@ -355,6 +587,8 @@ final class AppDataStore {
         let linkedActivities = data.activities.filter { $0.goalId == id }.map(\.id)
         let linkedHabits = data.habits.filter { $0.goalId == id }.map(\.id)
         data.goals.removeAll { $0.id == id }
+        data.goalPlans.removeAll { $0.id == id }
+        persistFinanceSettings()
         data.activities = data.activities.map { activity in
             guard activity.goalId == id else { return activity }
             var next = activity
@@ -514,6 +748,16 @@ final class AppDataStore {
         let built = await DayPlanEngine.build(intensity: intensity, date: date, data: data, events: events, health: health)
         appliedPlans[date] = built
         persistAppliedPlans()
+    }
+
+    func clearDayPlan(date: String) {
+        appliedPlans.removeValue(forKey: date)
+        persistAppliedPlans()
+    }
+
+    func recreateDayPlan(date: String, events: [CalendarEvent], health: HealthCoachSummary?) async {
+        let intensity = appliedPlans[date]?.intensity ?? "balanced"
+        await applyDayPlan(intensity: intensity, date: date, events: events, health: health)
     }
 
     private func prunePlanActivities() async {
@@ -685,6 +929,55 @@ final class AppDataStore {
             n += 1
         }
         return id
+    }
+
+    private func persistFinanceSettings() {
+        guard let userId else { return }
+        struct Payload: Codable {
+            var rules: [CategoryRule]
+            var overrides: [TransactionCategoryOverride]
+            var splits: [TransactionSplit]
+            var dismissedRecurring: [String]
+            var weeklyCheckInWeekday: Int
+            var goalPlans: [GoalPlan]
+        }
+        let payload = Payload(
+            rules: data.categoryRules,
+            overrides: data.transactionOverrides,
+            splits: data.transactionSplits,
+            dismissedRecurring: data.dismissedRecurring,
+            weeklyCheckInWeekday: data.weeklyCheckInWeekday,
+            goalPlans: data.goalPlans
+        )
+        guard let encoded = try? JSONEncoder().encode(payload) else { return }
+        UserDefaults.standard.set(encoded, forKey: "ga.finance.\(userId)")
+    }
+
+    private func loadFinanceSettings() {
+        guard let userId, let raw = UserDefaults.standard.data(forKey: "ga.finance.\(userId)") else {
+            data.categoryRules = []
+            data.transactionOverrides = []
+            data.transactionSplits = []
+            data.dismissedRecurring = []
+            data.goalPlans = []
+            data.weeklyCheckInWeekday = 0
+            return
+        }
+        struct Payload: Codable {
+            var rules: [CategoryRule]
+            var overrides: [TransactionCategoryOverride]
+            var splits: [TransactionSplit]?
+            var dismissedRecurring: [String]?
+            var weeklyCheckInWeekday: Int?
+            var goalPlans: [GoalPlan]?
+        }
+        let payload = try? JSONDecoder().decode(Payload.self, from: raw)
+        data.categoryRules = payload?.rules ?? []
+        data.transactionOverrides = payload?.overrides ?? []
+        data.transactionSplits = payload?.splits ?? []
+        data.dismissedRecurring = payload?.dismissedRecurring ?? []
+        data.weeklyCheckInWeekday = payload?.weeklyCheckInWeekday ?? 0
+        data.goalPlans = payload?.goalPlans ?? []
     }
 
     private func persistAppliedPlans() {

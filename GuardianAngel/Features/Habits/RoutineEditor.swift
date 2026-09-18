@@ -3,23 +3,25 @@ import SwiftUI
 struct RoutineEditor: View {
     var existing: Habit?
     var goals: [Goal]
+    var routineCounts: [String: Int]
     var onSave: (Habit) -> Void
     var onDelete: ((Habit) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
     @State private var note: String
-    @State private var type: HabitKind
     @State private var pattern: RepeatPattern
     @State private var weekdays: Set<Int>
-    @State private var time: String
+    @State private var usesSpecificTime: Bool
+    @State private var timeDate: Date
+    @State private var showTimePicker: Bool
     @State private var period: DayPeriod
-    @State private var duration: String
+    @State private var durationMinutes: Int
+    @State private var showDurationPicker: Bool
     @State private var location: String
     @State private var priority: TaskPriority
     @State private var reminder: String
     @State private var timesPerDay: Int
-    @State private var targetMinutes: String
     @State private var subtasks: [Subtask]
     @State private var tags: [String]
     @State private var goalId: String?
@@ -31,30 +33,34 @@ struct RoutineEditor: View {
     @State private var breakAfterSprints: String
     @State private var breakMinutes: String
     @State private var confirmDelete = false
+    @State private var detailsOpen = false
 
     private static let reminders = ["on time", "5 min before", "15 min before", "30 min before", "1 hour before", "none"]
-    private static let weekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    private static let durationPresets = [5, 10, 15, 20, 25, 30, 45, 60, 90, 120]
 
-    init(existing: Habit?, goals: [Goal] = [], onSave: @escaping (Habit) -> Void, onDelete: ((Habit) -> Void)? = nil) {
+    init(existing: Habit?, goals: [Goal] = [], routineCounts: [String: Int] = [:], onSave: @escaping (Habit) -> Void, onDelete: ((Habit) -> Void)? = nil) {
         self.existing = existing
         self.goals = goals
+        self.routineCounts = routineCounts
         self.onSave = onSave
         self.onDelete = onDelete
         let habit = existing
         let focus = habit?.focusSettings
+        let specific = (habit?.time ?? "").count >= 4
         _name = State(initialValue: habit?.name ?? "")
         _note = State(initialValue: habit?.userNote ?? "")
-        _type = State(initialValue: habit?.type ?? .positive)
         _pattern = State(initialValue: habit?.repeat ?? .daily)
         _weekdays = State(initialValue: Set(habit?.repeatWeekdays ?? []))
-        _time = State(initialValue: habit?.time ?? "")
+        _usesSpecificTime = State(initialValue: specific)
+        _timeDate = State(initialValue: Self.date(from: habit?.time) ?? Self.defaultTime)
+        _showTimePicker = State(initialValue: false)
         _period = State(initialValue: habit?.resolvedPeriod ?? .morning)
-        _duration = State(initialValue: formatDurationMinutes(habit?.durationMinutes))
+        _durationMinutes = State(initialValue: habit?.durationMinutes ?? 30)
+        _showDurationPicker = State(initialValue: false)
         _location = State(initialValue: habit?.location ?? "")
         _priority = State(initialValue: habit?.priority ?? .medium)
         _reminder = State(initialValue: habit?.reminder ?? "on time")
         _timesPerDay = State(initialValue: max(1, habit?.timesPerDay ?? 1))
-        _targetMinutes = State(initialValue: habit?.targetMinutesPerDay.map(String.init) ?? "")
         _subtasks = State(initialValue: habit?.subtasks ?? [])
         _tags = State(initialValue: habit?.tags ?? [])
         _goalId = State(initialValue: habit?.goalId)
@@ -67,6 +73,12 @@ struct RoutineEditor: View {
     private var canSave: Bool {
         !name.trimmingCharacters(in: .whitespaces).isEmpty
             && !(pattern == .custom && weekdays.isEmpty)
+    }
+
+    private var clockText: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter.string(from: timeDate)
     }
 
     var body: some View {
@@ -115,16 +127,88 @@ struct RoutineEditor: View {
                     }
 
                     fieldLabel("Time")
-                    wrapChips(DayPeriod.allCases.map { ($0, $0.label) }, selected: time.count >= 4 ? nil : period) { next in
+                    wrapChips(DayPeriod.allCases.map { ($0, $0.label) }, selected: usesSpecificTime ? nil : period) { next in
                         period = next
-                        time = ""
+                        usesSpecificTime = false
+                        showTimePicker = false
                     }
-                    NightChip(label: "Specific time", on: time.count >= 4) {
-                        if time.count < 4 { time = "09:00" }
+                    NightChip(label: "Specific time", on: usesSpecificTime) {
+                        usesSpecificTime.toggle()
+                        if usesSpecificTime {
+                            showTimePicker = true
+                        } else {
+                            showTimePicker = false
+                        }
                     }
-                    NightField(title: "Time HH:MM", text: $time, keyboard: .numbersAndPunctuation)
-                    NightField(title: "Duration (15m, 1h 30m)", text: $duration)
+                    if usesSpecificTime {
+                        HStack {
+                            Text(clockText)
+                                .font(.system(size: 22, weight: .medium))
+                                .foregroundStyle(Theme.text)
+                            Spacer()
+                            Button(showTimePicker ? "Done" : "Change") {
+                                showTimePicker.toggle()
+                            }
+                            .font(TypeScale.kicker)
+                            .foregroundStyle(Theme.lime)
+                        }
+                        .padding(12)
+                        .background(Theme.fill)
+                        if showTimePicker {
+                            DatePicker("Time", selection: $timeDate, displayedComponents: .hourAndMinute)
+                                .datePickerStyle(.wheel)
+                                .labelsHidden()
+                                .colorScheme(.dark)
+                                .tint(Theme.lime)
+                        }
+                    }
+
+                    fieldLabel("Duration")
+                    Button {
+                        showDurationPicker = true
+                    } label: {
+                        HStack {
+                            Text(durationMinutes > 0 ? formatDurationMinutes(durationMinutes) : "Choose duration")
+                                .foregroundStyle(Theme.text)
+                            Spacer()
+                            Text("Select")
+                                .font(TypeScale.kicker)
+                                .foregroundStyle(Theme.lime)
+                        }
+                        .padding(14)
+                        .background(Theme.fill)
+                    }
+                    .buttonStyle(.plain)
                     NightField(title: "Location (optional)", text: $location)
+
+                    fieldLabel("Linked goal")
+                    Menu {
+                        Button("None") { goalId = nil }
+                        ForEach(goals) { goal in
+                            Button(goal.title) { goalId = goal.id }
+                        }
+                    } label: {
+                        HStack {
+                            Text("Linked to goal")
+                                .foregroundStyle(Theme.muted)
+                            Spacer()
+                            Text(goals.first { $0.id == goalId }?.title ?? "None")
+                                .foregroundStyle(Theme.lime)
+                                .lineLimit(1)
+                        }
+                        .padding(12)
+                        .background(Theme.fill)
+                    }
+                    if let goalId {
+                        let attached = max(0, (routineCounts[goalId] ?? 0) - (existing?.goalId == goalId ? 1 : 0))
+                        if attached >= 2 {
+                            Text(attached >= 4
+                                 ? "This goal already has \(attached) routines. Linking another may over-schedule the week."
+                                 : "This goal already has \(attached) routine\(attached == 1 ? "" : "s") attached.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(attached >= 4 ? Theme.coral : Theme.amber)
+                        }
+                    }
 
                     NightChip(label: "Optimize for focus", on: optimizeFocus) {
                         optimizeFocus.toggle()
@@ -175,59 +259,60 @@ struct RoutineEditor: View {
                         .disabled(subtaskDraft.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
 
-                    section("Details")
-                    HStack {
-                        Text("Tags").foregroundStyle(Theme.text)
-                        Spacer()
-                        ForEach(tags, id: \.self) { tag in
-                            Button {
-                                tags.removeAll { $0 == tag }
-                            } label: {
-                                Text(tag)
-                                    .font(TypeScale.kicker)
-                                    .foregroundStyle(Theme.bg)
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 4)
-                                    .background(Theme.lime)
+                    DisclosureGroup(isExpanded: $detailsOpen) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            dropdown("Priority", priority.label) {
+                                ForEach(TaskPriority.allCases) { item in
+                                    Button(item.label) { priority = item }
+                                }
                             }
-                            .buttonStyle(.plain)
+                            dropdown("Times per day", "\(timesPerDay)×") {
+                                ForEach([1, 2, 3, 4], id: \.self) { item in
+                                    Button("\(item)×") { timesPerDay = item }
+                                }
+                            }
+                            dropdown("Reminder", reminder) {
+                                ForEach(Self.reminders, id: \.self) { item in
+                                    Button(item) { reminder = item }
+                                }
+                            }
+                            HStack {
+                                Text("Tags").foregroundStyle(Theme.text)
+                                Spacer()
+                                ForEach(tags, id: \.self) { tag in
+                                    Button {
+                                        tags.removeAll { $0 == tag }
+                                    } label: {
+                                        Text(tag)
+                                            .font(TypeScale.kicker)
+                                            .foregroundStyle(Theme.bg)
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 4)
+                                            .background(Theme.lime)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                if addingTag {
+                                    TextField("tag", text: $tagDraft)
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(Theme.text)
+                                        .frame(width: 72)
+                                        .onSubmit { addTag() }
+                                } else {
+                                    Button("+ add") { addingTag = true }
+                                        .font(TypeScale.kicker)
+                                        .foregroundStyle(Theme.muted)
+                                }
+                            }
+                            .padding(12)
+                            .background(Theme.fill)
                         }
-                        if addingTag {
-                            TextField("tag", text: $tagDraft)
-                                .font(.system(size: 13))
-                                .foregroundStyle(Theme.text)
-                                .frame(width: 72)
-                                .onSubmit { addTag() }
-                        } else {
-                            Button("+ add") { addingTag = true }
-                                .font(TypeScale.kicker)
-                                .foregroundStyle(Theme.muted)
-                        }
+                        .padding(.top, 10)
+                    } label: {
+                        NightKicker(text: "Details", color: Theme.faint)
                     }
-                    .padding(12)
-                    .background(Theme.fill)
-
-                    fieldLabel("Priority")
-                    wrapChips(TaskPriority.allCases.map { ($0, $0.label) }, selected: priority) { priority = $0 }
-
-                    fieldLabel("Habit type")
-                    wrapChips(HabitKind.allCases.map { ($0, $0.rawValue) }, selected: type) { type = $0 }
-
-                    fieldLabel("Times per day")
-                    wrapChips([1, 2, 3, 4].map { ($0, "\($0)×") }, selected: timesPerDay) { timesPerDay = $0 }
-
-                    fieldLabel("Reminder")
-                    wrapChips(Self.reminders.map { ($0, $0) }, selected: reminder) { reminder = $0 }
-
-                    NightField(title: "Numerical target minutes (optional)", text: $targetMinutes, keyboard: .numberPad)
-
-                    if !goals.isEmpty {
-                        fieldLabel("Linked goal")
-                        wrapChips(
-                            ([("", "None")] + goals.prefix(8).map { ($0.id, $0.title) }),
-                            selected: goalId ?? ""
-                        ) { goalId = $0.isEmpty ? nil : $0 }
-                    }
+                    .tint(Theme.lime)
+                    .padding(.top, 8)
 
                     NightAction(label: existing == nil ? "Create routine" : "Save routine", enabled: canSave, action: save)
                     if existing != nil {
@@ -243,11 +328,72 @@ struct RoutineEditor: View {
             }
         }
         .background(Theme.bg)
+        .sheet(isPresented: $showDurationPicker) {
+            durationSheet
+                .presentationDetents([.medium])
+                .preferredColorScheme(.dark)
+        }
         .confirmationDialog("Delete this routine from every day?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete routine", role: .destructive) {
                 if let existing { onDelete?(existing); dismiss() }
             }
             Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var durationSheet: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            NightKicker(text: "Duration")
+            Text(formatDurationMinutes(durationMinutes))
+                .font(.system(size: 28, weight: .medium))
+                .foregroundStyle(Theme.text)
+            HStack {
+                Picker("Hours", selection: hoursBinding) {
+                    ForEach(0 ..< 6, id: \.self) { hour in
+                        Text("\(hour)h").tag(hour)
+                    }
+                }
+                .pickerStyle(.wheel)
+                Picker("Minutes", selection: minutesBinding) {
+                    ForEach([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55], id: \.self) { minute in
+                        Text("\(minute)m").tag(minute)
+                    }
+                }
+                .pickerStyle(.wheel)
+            }
+            .frame(height: 140)
+            NightChipRow(items: Self.durationPresets.map { ($0, formatDurationMinutes($0)) }, selected: durationMinutes) { durationMinutes = $0 }
+            NightAction(label: "Done") { showDurationPicker = false }
+        }
+        .padding(24)
+        .background(Theme.bg)
+    }
+
+    private var hoursBinding: Binding<Int> {
+        Binding(
+            get: { durationMinutes / 60 },
+            set: { durationMinutes = max(5, $0 * 60 + durationMinutes % 60) }
+        )
+    }
+
+    private var minutesBinding: Binding<Int> {
+        Binding(
+            get: { durationMinutes % 60 },
+            set: { durationMinutes = max(5, (durationMinutes / 60) * 60 + $0) }
+        )
+    }
+
+    private func dropdown<Content: View>(_ title: String, _ value: String, @ViewBuilder content: () -> Content) -> some View {
+        Menu {
+            content()
+        } label: {
+            HStack {
+                Text(title).foregroundStyle(Theme.muted)
+                Spacer()
+                Text(value).foregroundStyle(Theme.lime)
+            }
+            .padding(12)
+            .background(Theme.fill)
         }
     }
 
@@ -294,8 +440,6 @@ struct RoutineEditor: View {
 
     private func save() {
         guard canSave else { return }
-        let trimmedTime = time.trimmingCharacters(in: .whitespaces)
-        let specific = trimmedTime.count >= 4
         var settings: FocusSettings?
         if optimizeFocus {
             settings = FocusSettings.pomodoro
@@ -305,20 +449,21 @@ struct RoutineEditor: View {
             }
         }
         let weekdayList = pattern == .custom ? weekdays.sorted() : []
+        let specific = usesSpecificTime
         let habit = Habit(
             id: existing?.id ?? newId(),
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-            type: type,
+            type: .positive,
             note: FocusSettings.embed(settings, into: note),
             repeat: pattern,
             repeatWeekday: pattern == .weekly ? (existing?.repeatWeekday ?? weekday(of: dateKey())) : (pattern == .custom ? weekdayList.first : nil),
             repeatWeekdays: weekdayList,
-            time: specific ? trimmedTime : nil,
-            durationMinutes: parseDurationInput(duration) ?? (optimizeFocus ? FocusEngine.defaultWindowMinutes : nil),
-            period: specific ? periodFromFields(time: trimmedTime, period: nil).rawValue : period.rawValue,
+            time: specific ? clockText : nil,
+            durationMinutes: durationMinutes > 0 ? durationMinutes : (optimizeFocus ? FocusEngine.defaultWindowMinutes : nil),
+            period: specific ? periodFromFields(time: clockText, period: nil).rawValue : period.rawValue,
             location: location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : location.trimmingCharacters(in: .whitespacesAndNewlines),
             createdAt: existing?.createdAt ?? ISO8601DateFormatter().string(from: Date()),
-            targetMinutesPerDay: Int(targetMinutes),
+            targetMinutesPerDay: existing?.targetMinutesPerDay,
             timesPerDay: timesPerDay,
             reminder: reminder,
             subtasks: subtasks,
@@ -328,5 +473,16 @@ struct RoutineEditor: View {
         )
         onSave(habit)
         dismiss()
+    }
+
+    private static var defaultTime: Date {
+        Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
+    }
+
+    private static func date(from clock: String?) -> Date? {
+        guard let clock, clock.count >= 4 else { return nil }
+        let parts = clock.split(separator: ":")
+        guard parts.count >= 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else { return nil }
+        return Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date())
     }
 }

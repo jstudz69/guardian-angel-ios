@@ -1,5 +1,7 @@
+import AuthenticationServices
 import Foundation
 import Supabase
+import UIKit
 
 @MainActor
 @Observable
@@ -92,6 +94,48 @@ final class SessionStore {
         }
     }
 
+    func signInWithGoogle() async throws {
+        guard let client else { throw APIClientError.notConfigured }
+        do {
+            let session = try await client.auth.signInWithOAuth(
+                provider: .google,
+                redirectTo: Self.oauthRedirectURL
+            )
+            apply(session: session)
+            await loadProfile()
+        } catch {
+            if Self.isUserCancel(error) { return }
+            throw error
+        }
+    }
+
+    func signInWithApple() async throws {
+        guard let client else { throw APIClientError.notConfigured }
+        do {
+            let credential = try await AppleSignInController().start()
+            guard let token = credential.identityToken.flatMap({ String(data: $0, encoding: .utf8) }) else {
+                throw APIClientError.badStatus(401, "Apple did not return an identity token.")
+            }
+            let session = try await client.auth.signInWithIdToken(
+                credentials: .init(provider: .apple, idToken: token)
+            )
+            apply(session: session)
+            if let fullName = Self.displayName(from: credential.fullName) {
+                displayName = fullName
+                _ = try? await client.auth.update(user: UserAttributes(data: [
+                    "name": .string(fullName),
+                    "full_name": .string(fullName),
+                ]))
+                try? await upsertProfile(name: fullName)
+            } else {
+                await loadProfile()
+            }
+        } catch {
+            if Self.isUserCancel(error) { return }
+            throw error
+        }
+    }
+
     func signOut() async {
         try? await client?.auth.signOut()
         isSignedIn = false
@@ -107,11 +151,16 @@ final class SessionStore {
         try await upsertProfile(name: name)
     }
 
+    private static let oauthRedirectURL = URL(string: "guardianangel://auth/callback")!
+
     private static func makeClient(url: URL, anonKey: String) -> SupabaseClient {
         SupabaseClient(
             supabaseURL: url,
             supabaseKey: anonKey,
-            options: SupabaseClientOptions(auth: .init(emitLocalSessionAsInitialSession: true))
+            options: SupabaseClientOptions(auth: .init(
+                redirectToURL: oauthRedirectURL,
+                emitLocalSessionAsInitialSession: true
+            ))
         )
     }
 
@@ -124,10 +173,26 @@ final class SessionStore {
         let meta = session.user.userMetadata
         if case .string(let name)? = meta["name"], !name.isEmpty {
             displayName = name
+        } else if case .string(let name)? = meta["full_name"], !name.isEmpty {
+            displayName = name
         } else {
             displayName = email.split(separator: "@").first.map(String.init) ?? "Guardian"
         }
         isSignedIn = true
+    }
+
+    private static func displayName(from components: PersonNameComponents?) -> String? {
+        guard let components else { return nil }
+        let formatted = PersonNameComponentsFormatter().string(from: components)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return formatted.isEmpty ? nil : formatted
+    }
+
+    private static func isUserCancel(_ error: Error) -> Bool {
+        if let auth = error as? ASAuthorizationError, auth.code == .canceled { return true }
+        let ns = error as NSError
+        return ns.domain == ASWebAuthenticationSessionErrorDomain
+            && ns.code == ASWebAuthenticationSessionError.canceledLogin.rawValue
     }
 
     private func loadProfile() async {
@@ -185,5 +250,46 @@ final class SessionStore {
     private static func cache(_ config: AuthConfig) {
         UserDefaults.standard.set(config.url, forKey: cacheURLKey)
         UserDefaults.standard.set(config.anonKey, forKey: cacheKeyKey)
+    }
+}
+
+private final class AppleSignInController: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    private var continuation: CheckedContinuation<ASAuthorizationAppleIDCredential, Error>?
+    private var retain: AppleSignInController?
+
+    func start() async throws -> ASAuthorizationAppleIDCredential {
+        try await withCheckedThrowingContinuation { continuation in
+            self.continuation = continuation
+            retain = self
+            let request = ASAuthorizationAppleIDProvider().createRequest()
+            request.requestedScopes = [.email, .fullName]
+            let controller = ASAuthorizationController(authorizationRequests: [request])
+            controller.delegate = self
+            controller.presentationContextProvider = self
+            controller.performRequests()
+        }
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
+        defer { retain = nil }
+        if let credential = authorization.credential as? ASAuthorizationAppleIDCredential {
+            continuation?.resume(returning: credential)
+        } else {
+            continuation?.resume(throwing: APIClientError.badStatus(401, "Apple did not return an identity token."))
+        }
+        continuation = nil
+    }
+
+    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
+        defer { retain = nil }
+        continuation?.resume(throwing: error)
+        continuation = nil
+    }
+
+    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first(where: \.isKeyWindow) ?? ASPresentationAnchor()
     }
 }

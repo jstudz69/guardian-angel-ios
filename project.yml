@@ -28,6 +28,7 @@ targets:
     entitlements:
       path: GuardianAngel/Resources/GuardianAngel.entitlements
       properties:
+        com.apple.developer.applesignin: [Default]
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.background-delivery: true
     settings:
@@ -37,7 +38,7 @@ targets:
         ENABLE_DEBUG_DYLIB: NO
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_FILE: GuardianAngel/Resources/Info.plist
-        INFOPLIST_KEY_CFBundleDisplayName: Guardian Angel
+        INFOPLIST_KEY_CFBundleDisplayName: Trellis
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.healthcare-fitness
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -46,7 +47,7 @@ targets:
     info:
       path: GuardianAngel/Resources/Info.plist
       properties:
-        CFBundleDisplayName: Guardian Angel
+        CFBundleDisplayName: Trellis
         CFBundleURLTypes:
           - CFBundleURLName: com.guardianangel.ios
             CFBundleURLSchemes:
@@ -58,9 +59,9 @@ targets:
           UIColorName: LaunchBackground
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-        NSLocationWhenInUseUsageDescription: Guardian Angel uses your approximate location and local weather to personalize wellness and budget advice.
-        NSHealthShareUsageDescription: Guardian Angel reads Apple Health data so sleep, steps, and heart metrics can show on your Health board.
-        NSHealthUpdateUsageDescription: Guardian Angel does not write to Apple Health; this permission is unused.
+        NSLocationWhenInUseUsageDescription: Trellis uses your approximate location and local weather to personalize wellness and budget advice.
+        NSHealthShareUsageDescription: Trellis reads Apple Health data so sleep, steps, and heart metrics can show on your Health board.
+        NSHealthUpdateUsageDescription: Trellis does not write to Apple Health; this permission is unused.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
           NSAllowsLocalNetworking: true

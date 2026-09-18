@@ -107,9 +107,28 @@ final class HabitNotificationStore {
                 )
             )
         }
+        requests.append(weeklyCheckInRequest(weekday: data.weeklyCheckInWeekday))
         for request in requests.prefix(60) {
             try? await UNUserNotificationCenter.current().add(request)
         }
+    }
+
+    private func weeklyCheckInRequest(weekday: Int) -> UNNotificationRequest {
+        var comps = DateComponents()
+        comps.weekday = weekday + 1
+        comps.hour = 18
+        comps.minute = 0
+        let content = UNMutableNotificationContent()
+        content.title = "Weekly check-in"
+        content.body = "How did habits and goals go this week? Open Goals and mark the little victories."
+        content.sound = .default
+        content.userInfo = ["tab": "habits"]
+        content.threadIdentifier = "habits"
+        return UNNotificationRequest(
+            identifier: "\(Self.identifierPrefix)weekly-checkin",
+            content: content,
+            trigger: UNCalendarNotificationTrigger(dateMatching: comps, repeats: true)
+        )
     }
 
     func cancelAll() async {

@@ -330,12 +330,50 @@ struct WellnessFactor: Codable, Equatable {
     var score: Int
     var label: String
     var note: String
+
+    enum CodingKeys: String, CodingKey { case score, label, note }
+
+    init(score: Int, label: String, note: String) {
+        self.score = score
+        self.label = label
+        self.note = note
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        score = Self.int(c, .score) ?? 0
+        label = (try? c.decodeIfPresent(String.self, forKey: .label)) ?? ""
+        note = (try? c.decodeIfPresent(String.self, forKey: .note)) ?? ""
+    }
+
+    private static func int(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> Int? {
+        if let value = try? c.decodeIfPresent(Int.self, forKey: key) { return value }
+        if let value = try? c.decodeIfPresent(Double.self, forKey: key) { return Int(value.rounded()) }
+        if let value = try? c.decodeIfPresent(String.self, forKey: key), let parsed = Int(value) { return parsed }
+        return nil
+    }
 }
 
 struct WellnessFactors: Codable, Equatable {
     var financial: WellnessFactor
     var mental: WellnessFactor
     var behavioral: WellnessFactor
+
+    enum CodingKeys: String, CodingKey { case financial, mental, behavioral }
+
+    init(financial: WellnessFactor, mental: WellnessFactor, behavioral: WellnessFactor) {
+        self.financial = financial
+        self.mental = mental
+        self.behavioral = behavioral
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let fallback = WellnessFactor(score: 50, label: "Quiet", note: "Not enough signal yet.")
+        financial = (try? c.decodeIfPresent(WellnessFactor.self, forKey: .financial)) ?? fallback
+        mental = (try? c.decodeIfPresent(WellnessFactor.self, forKey: .mental)) ?? fallback
+        behavioral = (try? c.decodeIfPresent(WellnessFactor.self, forKey: .behavioral)) ?? fallback
+    }
 }
 
 struct WellnessProfile: Codable, Equatable {
@@ -351,6 +389,80 @@ struct WellnessProfile: Codable, Equatable {
     var growthAreas: [String]
     var guidance: String
     var nextStep: String
+    var localFallback: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case version, updatedAt, dataFingerprint, contextFingerprint, archetype, healthScore
+        case factors, connections, strengths, growthAreas, guidance, nextStep, localFallback
+    }
+
+    init(
+        version: Int? = 1,
+        updatedAt: String,
+        dataFingerprint: String,
+        contextFingerprint: String? = nil,
+        archetype: String,
+        healthScore: Int,
+        factors: WellnessFactors,
+        connections: [String],
+        strengths: [String],
+        growthAreas: [String],
+        guidance: String,
+        nextStep: String,
+        localFallback: Bool? = nil
+    ) {
+        self.version = version
+        self.updatedAt = updatedAt
+        self.dataFingerprint = dataFingerprint
+        self.contextFingerprint = contextFingerprint
+        self.archetype = archetype
+        self.healthScore = healthScore
+        self.factors = factors
+        self.connections = connections
+        self.strengths = strengths
+        self.growthAreas = growthAreas
+        self.guidance = guidance
+        self.nextStep = nextStep
+        self.localFallback = localFallback
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version)
+        updatedAt = (try? c.decodeIfPresent(String.self, forKey: .updatedAt))
+            ?? ISO8601DateFormatter().string(from: Date())
+        dataFingerprint = (try? c.decodeIfPresent(String.self, forKey: .dataFingerprint)) ?? ""
+        contextFingerprint = try c.decodeIfPresent(String.self, forKey: .contextFingerprint)
+        archetype = (try? c.decodeIfPresent(String.self, forKey: .archetype)) ?? "Getting started"
+        if let score = try? c.decodeIfPresent(Int.self, forKey: .healthScore) {
+            healthScore = score
+        } else if let score = try? c.decodeIfPresent(Double.self, forKey: .healthScore) {
+            healthScore = Int(score.rounded())
+        } else {
+            healthScore = 0
+        }
+        factors = (try? c.decodeIfPresent(WellnessFactors.self, forKey: .factors))
+            ?? WellnessFactors(
+                financial: WellnessFactor(score: 50, label: "Quiet", note: "Not enough money signal yet."),
+                mental: WellnessFactor(score: 50, label: "Quiet", note: "Not enough journal signal yet."),
+                behavioral: WellnessFactor(score: 50, label: "Quiet", note: "Not enough habit signal yet.")
+            )
+        connections = Self.stringList(c, .connections)
+        strengths = Self.stringList(c, .strengths)
+        growthAreas = Self.stringList(c, .growthAreas)
+        guidance = (try? c.decodeIfPresent(String.self, forKey: .guidance)) ?? ""
+        nextStep = (try? c.decodeIfPresent(String.self, forKey: .nextStep)) ?? ""
+        localFallback = try c.decodeIfPresent(Bool.self, forKey: .localFallback)
+    }
+
+    private static func stringList(_ c: KeyedDecodingContainer<CodingKeys>, _ key: CodingKeys) -> [String] {
+        if let rows = try? c.decodeIfPresent([String].self, forKey: key) { return rows }
+        struct Loose: Decodable { var signal: String? }
+        if let objects = try? c.decodeIfPresent([Loose].self, forKey: key) {
+            return objects.compactMap(\.signal).filter { !$0.isEmpty }
+        }
+        return []
+    }
 }
 
 struct WellnessAnalyzeRequest: Encodable {
@@ -360,6 +472,17 @@ struct WellnessAnalyzeRequest: Encodable {
 
 struct WellnessAnalyzeResponse: Decodable {
     var profile: WellnessProfile
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        if let nested = try? c.decode(WellnessProfile.self, forKey: .profile) {
+            profile = nested
+            return
+        }
+        profile = try WellnessProfile(from: decoder)
+    }
+
+    private enum CodingKeys: String, CodingKey { case profile }
 }
 
 struct WellnessSnapshot: Encodable {

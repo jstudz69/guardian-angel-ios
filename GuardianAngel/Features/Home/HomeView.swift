@@ -58,9 +58,9 @@ struct HomeView: View {
                         }
                         NightSegments(filled: score.map { min(10, $0 / 10) } ?? pillars * 2)
                         HStack {
-                            Text(score == nil ? "\(pillars) of 5 pillars reporting" : (wellness.profile?.nextStep ?? "Target 75"))
+                            Text("\(pillars) of 5 pillars reporting")
                             Spacer()
-                            Text(score == nil ? "Target 75" : "Score")
+                            Text("Target 75")
                         }
                         .font(.system(size: 10, weight: .medium, design: .monospaced))
                         .foregroundStyle(Theme.dim)
@@ -78,12 +78,10 @@ struct HomeView: View {
                             Text(error)
                                 .font(.system(size: 13))
                                 .foregroundStyle(Theme.coral)
-                        }
-                        HStack(spacing: 8) {
-                            NightAction(label: budgetTotal > 0 && budgetPct >= 100 ? "Review budget" : "Open money") {
-                                onOpenTab(.finance)
-                            }
-                            NightAction(label: "Ask Guardian", solid: false, action: onAsk)
+                        } else if wellness.profile?.localFallback == true {
+                            Text("Local read — pull to refresh when the coach is back.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.dim)
                         }
                     }
                     .padding(20)
@@ -262,7 +260,14 @@ struct HomeView: View {
 
     private static func isOptionalCoachError(_ message: String) -> Bool {
         let text = message.lowercased()
-        return text.contains("502") || text.contains("503") || text.contains("expired") || text.contains("credit")
+        return text.contains("502")
+            || text.contains("503")
+            || text.contains("expired")
+            || text.contains("credit")
+            || text.contains("failed to analyze")
+            || text.contains("local read")
+            || text.contains("timed out")
+            || text.contains("timeout")
     }
 
     private func guidance(spent: Double, income: Double, budgetPct: Int, openHabits: [DayItem]) -> String {

@@ -13,10 +13,14 @@ struct ActivityEditor: View {
     @State private var note: String
     @State private var pattern: RepeatPattern
     @State private var weekdays: Set<Int>
-    @State private var dueDate: String
-    @State private var time: String
+    @State private var hasDueDate: Bool
+    @State private var dueDateValue: Date
+    @State private var usesSpecificTime: Bool
+    @State private var timeDate: Date
+    @State private var showTimePicker: Bool
     @State private var period: DayPeriod
-    @State private var duration: String
+    @State private var durationMinutes: Int
+    @State private var showDurationPicker: Bool
     @State private var location: String
     @State private var bucket: String
     @State private var priority: TaskPriority
@@ -55,10 +59,15 @@ struct ActivityEditor: View {
         _note = State(initialValue: item?.userNote ?? "")
         _pattern = State(initialValue: item?.repeat ?? .none)
         _weekdays = State(initialValue: Set(item?.repeatWeekdays ?? []))
-        _dueDate = State(initialValue: item?.dueDate ?? "")
-        _time = State(initialValue: item?.time ?? "")
+        _hasDueDate = State(initialValue: item?.dueDate != nil && !(item?.dueDate ?? "").isEmpty)
+        _dueDateValue = State(initialValue: parseDateKey(item?.dueDate) ?? Date())
+        let specific = (item?.time ?? "").count >= 4
+        _usesSpecificTime = State(initialValue: specific)
+        _timeDate = State(initialValue: Self.date(from: item?.time) ?? Self.defaultTime)
+        _showTimePicker = State(initialValue: false)
         _period = State(initialValue: item?.resolvedPeriod ?? .anytime)
-        _duration = State(initialValue: formatDurationMinutes(item?.durationMinutes))
+        _durationMinutes = State(initialValue: item?.durationMinutes ?? 30)
+        _showDurationPicker = State(initialValue: false)
         _location = State(initialValue: item?.location ?? "")
         _bucket = State(initialValue: item?.bucket ?? defaultBucket)
         _priority = State(initialValue: item?.priority ?? .medium)
@@ -123,22 +132,54 @@ struct ActivityEditor: View {
                     }
 
                     fieldLabel("Due date")
-                    HStack(spacing: 8) {
-                        NightChip(label: "None", on: dueDate.isEmpty) { dueDate = "" }
-                        NightChip(label: "Today", on: dueDate == defaultDue) { dueDate = defaultDue }
-                    }
-                    NightField(title: "Due YYYY-MM-DD", text: $dueDate, keyboard: .numbersAndPunctuation)
+                    NightDateField(title: "Due date", date: $dueDateValue, enabled: $hasDueDate)
 
                     fieldLabel("Time")
-                    wrapChips(DayPeriod.allCases.map { ($0, $0.label) }, selected: time.count >= 4 ? nil : period) { next in
+                    wrapChips(DayPeriod.allCases.map { ($0, $0.label) }, selected: usesSpecificTime ? nil : period) { next in
                         period = next
-                        time = ""
+                        usesSpecificTime = false
+                        showTimePicker = false
                     }
-                    NightChip(label: "Specific time", on: time.count >= 4) {
-                        if time.count < 4 { time = "09:00" }
+                    NightChip(label: "Specific time", on: usesSpecificTime) {
+                        usesSpecificTime.toggle()
+                        if usesSpecificTime { showTimePicker = true }
                     }
-                    NightField(title: "Time HH:MM", text: $time, keyboard: .numbersAndPunctuation)
-                    NightField(title: "Duration (15m, 1h 30m)", text: $duration)
+                    if usesSpecificTime {
+                        HStack {
+                            Text(clockText)
+                                .font(.system(size: 22, weight: .medium))
+                                .foregroundStyle(Theme.text)
+                            Spacer()
+                            Button(showTimePicker ? "Done" : "Change") { showTimePicker.toggle() }
+                                .font(TypeScale.kicker)
+                                .foregroundStyle(Theme.lime)
+                        }
+                        .padding(12)
+                        .background(Theme.fill)
+                        if showTimePicker {
+                            DatePicker("Time", selection: $timeDate, displayedComponents: .hourAndMinute)
+                                .datePickerStyle(.wheel)
+                                .labelsHidden()
+                                .colorScheme(.dark)
+                                .tint(Theme.lime)
+                        }
+                    }
+                    fieldLabel("Duration")
+                    Button {
+                        showDurationPicker = true
+                    } label: {
+                        HStack {
+                            Text(durationMinutes > 0 ? formatDurationMinutes(durationMinutes) : "Choose duration")
+                                .foregroundStyle(Theme.text)
+                            Spacer()
+                            Text("Select")
+                                .font(TypeScale.kicker)
+                                .foregroundStyle(Theme.lime)
+                        }
+                        .padding(14)
+                        .background(Theme.fill)
+                    }
+                    .buttonStyle(.plain)
                     NightField(title: "Location (optional)", text: $location)
 
                     NightChip(label: "Optimize for focus", on: optimizeFocus) {
@@ -228,12 +269,23 @@ struct ActivityEditor: View {
                     fieldLabel("Reminder")
                     wrapChips(Self.reminders.map { ($0, $0) }, selected: reminder) { reminder = $0 }
 
-                    if !goals.isEmpty {
-                        fieldLabel("Linked goal")
-                        wrapChips(
-                            ([("", "None")] + goals.prefix(8).map { ($0.id, $0.title) }),
-                            selected: goalId ?? ""
-                        ) { goalId = $0.isEmpty ? nil : $0 }
+                    fieldLabel("Linked goal")
+                    Menu {
+                        Button("None") { goalId = nil }
+                        ForEach(goals) { goal in
+                            Button(goal.title) { goalId = goal.id }
+                        }
+                    } label: {
+                        HStack {
+                            Text("Linked to goal")
+                                .foregroundStyle(Theme.muted)
+                            Spacer()
+                            Text(goals.first { $0.id == goalId }?.title ?? "None")
+                                .foregroundStyle(Theme.lime)
+                                .lineLimit(1)
+                        }
+                        .padding(12)
+                        .background(Theme.fill)
                     }
 
                     NightAction(label: existing == nil ? "Create activity" : "Save activity", enabled: canSave, action: save)
@@ -250,12 +302,61 @@ struct ActivityEditor: View {
             }
         }
         .background(Theme.bg)
+        .sheet(isPresented: $showDurationPicker) {
+            durationSheet
+                .presentationDetents([.medium])
+                .preferredColorScheme(.dark)
+        }
         .confirmationDialog("Delete this activity?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete activity", role: .destructive) {
                 if let existing { onDelete?(existing); dismiss() }
             }
             Button("Cancel", role: .cancel) {}
         }
+    }
+
+    private static let durationPresets = [5, 10, 15, 20, 25, 30, 45, 60, 90, 120]
+
+    private var durationSheet: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            NightKicker(text: "Duration")
+            Text(formatDurationMinutes(durationMinutes))
+                .font(.system(size: 28, weight: .medium))
+                .foregroundStyle(Theme.text)
+            HStack {
+                Picker("Hours", selection: hoursBinding) {
+                    ForEach(0 ..< 6, id: \.self) { hour in
+                        Text("\(hour)h").tag(hour)
+                    }
+                }
+                .pickerStyle(.wheel)
+                Picker("Minutes", selection: minutesBinding) {
+                    ForEach([0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55], id: \.self) { minute in
+                        Text("\(minute)m").tag(minute)
+                    }
+                }
+                .pickerStyle(.wheel)
+            }
+            .frame(height: 140)
+            NightChipRow(items: Self.durationPresets.map { ($0, formatDurationMinutes($0)) }, selected: durationMinutes) { durationMinutes = $0 }
+            NightAction(label: "Done") { showDurationPicker = false }
+        }
+        .padding(24)
+        .background(Theme.bg)
+    }
+
+    private var hoursBinding: Binding<Int> {
+        Binding(
+            get: { durationMinutes / 60 },
+            set: { durationMinutes = max(5, $0 * 60 + durationMinutes % 60) }
+        )
+    }
+
+    private var minutesBinding: Binding<Int> {
+        Binding(
+            get: { durationMinutes % 60 },
+            set: { durationMinutes = max(5, (durationMinutes / 60) * 60 + $0) }
+        )
     }
 
     private func fieldLabel(_ text: String) -> some View {
@@ -301,9 +402,9 @@ struct ActivityEditor: View {
 
     private func save() {
         guard canSave else { return }
-        let trimmedTime = time.trimmingCharacters(in: .whitespaces)
-        let specific = trimmedTime.count >= 4
-        let due = dueDate.trimmingCharacters(in: .whitespaces)
+        let trimmedTime = usesSpecificTime ? clockText : ""
+        let specific = usesSpecificTime
+        let due = hasDueDate ? dateKey(dueDateValue) : ""
         var settings: FocusSettings?
         if optimizeFocus {
             settings = FocusSettings.pomodoro
@@ -329,7 +430,9 @@ struct ActivityEditor: View {
                 : (pattern == .custom ? weekdayList.first : nil),
             repeatWeekdays: weekdayList,
             time: specific ? trimmedTime : nil,
-            durationMinutes: parseDurationInput(duration) ?? (optimizeFocus ? FocusEngine.defaultWindowMinutes : nil),
+            durationMinutes: durationMinutes > 0
+                ? durationMinutes
+                : (optimizeFocus ? FocusEngine.defaultWindowMinutes : nil),
             period: specific ? periodFromFields(time: trimmedTime, period: nil).rawValue : period.rawValue,
             location: location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 ? nil
@@ -345,5 +448,22 @@ struct ActivityEditor: View {
         )
         onSave(activity)
         dismiss()
+    }
+
+    private var clockText: String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        return formatter.string(from: timeDate)
+    }
+
+    private static var defaultTime: Date {
+        Calendar.current.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
+    }
+
+    private static func date(from clock: String?) -> Date? {
+        guard let clock, clock.count >= 4 else { return nil }
+        let parts = clock.split(separator: ":")
+        guard parts.count >= 2, let hour = Int(parts[0]), let minute = Int(parts[1]) else { return nil }
+        return Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date())
     }
 }

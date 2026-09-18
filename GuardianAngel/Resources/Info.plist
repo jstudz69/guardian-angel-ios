@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Guardian Angel</string>
+	<string>Trellis</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -39,11 +39,11 @@
 		<true/>
 	</dict>
 	<key>NSHealthShareUsageDescription</key>
-	<string>Guardian Angel reads Apple Health data so sleep, steps, and heart metrics can show on your Health board.</string>
+	<string>Trellis reads Apple Health data so sleep, steps, and heart metrics can show on your Health board.</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>Guardian Angel does not write to Apple Health; this permission is unused.</string>
+	<string>Trellis does not write to Apple Health; this permission is unused.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Guardian Angel uses your approximate location and local weather to personalize wellness and budget advice.</string>
+	<string>Trellis uses your approximate location and local weather to personalize wellness and budget advice.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

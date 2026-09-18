@@ -140,6 +140,12 @@ struct FoodView: View {
                     .padding(.vertical, 22)
                     .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
 
+                    Text("Nutrition data via FatSecret")
+                        .font(TypeScale.kicker)
+                        .foregroundStyle(Theme.dim)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 16)
+
                     if !logs.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
                             NightKicker(text: "Logged")
@@ -267,6 +273,7 @@ struct FoodView: View {
         guard trimmed.count >= 2 else {
             hits = []
             searchError = nil
+            searching = false
             return
         }
         searching = true
@@ -274,12 +281,25 @@ struct FoodView: View {
         do {
             try await Task.sleep(for: .milliseconds(280))
             guard query.trimmingCharacters(in: .whitespaces) == trimmed else { return }
-            hits = try await session.api.searchFoods(trimmed).results
+            let response = try await session.api.searchFoods(trimmed)
+            guard query.trimmingCharacters(in: .whitespaces) == trimmed else { return }
+            hits = response.results
+            if hits.isEmpty {
+                searchError = trimmed.allSatisfy(\.isNumber)
+                    ? "No FatSecret match for that barcode."
+                    : "No FatSecret matches. Try a brand name or log it yourself below."
+            }
+            searching = false
+        } catch is CancellationError {
+            if query.trimmingCharacters(in: .whitespaces) == trimmed {
+                searching = false
+            }
         } catch {
-            searchError = error.localizedDescription
+            guard query.trimmingCharacters(in: .whitespaces) == trimmed else { return }
+            searchError = await friendlyFoodError(error)
             hits = []
+            searching = false
         }
-        searching = false
     }
 
     private var selectedServing: FoodServingOption? {
@@ -289,10 +309,14 @@ struct FoodView: View {
     private func pick(hit: FoodSearchHit) async {
         pendingHit = hit
         quantity = 1
-        if let detail = try? await session.api.foodDetail(hit.foodId), !detail.servings.isEmpty {
+        searchError = nil
+        do {
+            let detail = try await session.api.foodDetail(hit.foodId)
+            if detail.servings.isEmpty { throw APIClientError.badStatus(404, "FatSecret returned no servings.") }
             servings = detail.servings
             selectedServingId = (detail.servings.first(where: { $0.isDefault == true }) ?? detail.servings.first)?.servingId
-        } else {
+        } catch {
+            searchError = await friendlyFoodError(error)
             servings = [
                 FoodServingOption(
                     servingId: hit.servingId ?? "default",
@@ -306,6 +330,36 @@ struct FoodView: View {
             ]
             selectedServingId = servings.first?.servingId
         }
+    }
+
+    private func friendlyFoodError(_ error: Error) async -> String {
+        let message = error.localizedDescription
+        let shouldProbe =
+            message.localizedCaseInsensitiveContains("invalid ip")
+            || message.localizedCaseInsensitiveContains("fatsecret")
+            || message.localizedCaseInsensitiveContains("HTTP 500")
+            || message.localizedCaseInsensitiveContains("food search")
+        if shouldProbe, let status = try? await session.api.foodStatus(), status.tokenOk != true {
+            if let guidance = status.guidance, !guidance.isEmpty {
+                if let ip = status.outboundIp, !ip.isEmpty {
+                    return "FatSecret blocked outbound IP \(ip). \(guidance)"
+                }
+                return guidance
+            }
+        }
+        if message.localizedCaseInsensitiveContains("invalid ip") {
+            return "FatSecret blocked this Railway outbound IP. Add the static outbound IPs from Railway Settings → Networking, not the public *.up.railway.app address. No iOS rebuild is needed for the allowlist."
+        }
+        if message.localizedCaseInsensitiveContains("sign in") {
+            return "Sign in to search FatSecret."
+        }
+        if message.localizedCaseInsensitiveContains("html") {
+            return "FatSecret search is not responding. Try again in a moment."
+        }
+        if message.localizedCaseInsensitiveContains("timed out") || message.localizedCaseInsensitiveContains("timeout") {
+            return "FatSecret timed out. Try a shorter search."
+        }
+        return message
     }
 
     private func logPending() async {

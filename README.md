@@ -1,4 +1,4 @@
-# Guardian Angel (iOS)
+# Trellis (iOS)
 
 Native SwiftUI app. Same Railway API and Supabase account as the live site.
 

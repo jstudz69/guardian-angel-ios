@@ -272,3 +272,34 @@ struct NightWeekdays: View {
         }
     }
 }
+
+struct NightDateField: View {
+    var title: String
+    @Binding var date: Date
+    var displayed: DatePickerComponents = .date
+    var enabled: Binding<Bool>? = nil
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                NightKicker(text: title, color: Theme.faint)
+                Spacer()
+                if let enabled {
+                    Toggle("", isOn: enabled)
+                        .labelsHidden()
+                        .tint(Theme.lime)
+                }
+            }
+            if enabled?.wrappedValue != false {
+                DatePicker(title, selection: $date, displayedComponents: displayed)
+                    .datePickerStyle(.compact)
+                    .labelsHidden()
+                    .colorScheme(.dark)
+                    .tint(Theme.lime)
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.fill)
+            }
+        }
+    }
+}

@@ -19,7 +19,7 @@ struct RootView: View {
 
     private var splash: some View {
         VStack(alignment: .leading, spacing: 16) {
-            NightKicker(text: "Guardian Angel", color: Theme.lime)
+            NightKicker(text: "Trellis", color: Theme.lime)
             Text("Opening the board")
                 .font(TypeScale.title)
                 .foregroundStyle(Theme.text)

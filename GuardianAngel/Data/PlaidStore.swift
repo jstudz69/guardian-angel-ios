@@ -73,15 +73,7 @@ struct PlaidTransactionsResponse: Decodable {
 func mapPlaidCategory(_ raw: String) -> String {
     let value = raw.uppercased()
     if value.contains("INCOME") || value.contains("TRANSFER_IN") { return SpendCategory.income.rawValue }
-    if value.contains("FOOD") || value.contains("GROCER") || value.contains("RESTAURANT") { return SpendCategory.food.rawValue }
-    if value.contains("TRANSPORT") || value.contains("GAS") || value.contains("TRAVEL") { return SpendCategory.transport.rawValue }
-    if value.contains("RENT") || value.contains("MORTGAGE") || value.contains("HOUSING") { return SpendCategory.housing.rawValue }
-    if value.contains("UTIL") { return SpendCategory.utilities.rawValue }
-    if value.contains("ENTERTAIN") || value.contains("RECREATION") { return SpendCategory.entertainment.rawValue }
-    if value.contains("SHOP") || value.contains("MERCHANDISE") || value.contains("GENERAL") { return SpendCategory.shopping.rawValue }
-    if value.contains("MEDICAL") || value.contains("HEALTH") { return SpendCategory.health.rawValue }
-    if value.contains("LOAN") || value.contains("BANK") || value.contains("FEE") || value.contains("TRANSFER") { return SpendCategory.financial.rawValue }
-    return SpendCategory.other.rawValue
+    return SpendCategory.uncategorized.rawValue
 }
 
 @MainActor

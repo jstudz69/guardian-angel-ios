@@ -31,12 +31,31 @@ func inRange(_ date: String, start: String, end: String) -> Bool {
     return day >= start && day <= end
 }
 
-func formatDollars(_ amount: Double) -> String {
+func formatDollars(_ amount: Double, cents: Bool = false) -> String {
     let formatter = NumberFormatter()
     formatter.numberStyle = .currency
     formatter.currencyCode = "USD"
-    formatter.maximumFractionDigits = 0
-    return formatter.string(from: NSNumber(value: amount)) ?? "$\(Int(amount))"
+    formatter.currencySymbol = "$"
+    formatter.maximumFractionDigits = cents ? 2 : 0
+    formatter.minimumFractionDigits = cents ? 2 : 0
+    formatter.negativePrefix = "−$"
+    formatter.positivePrefix = "$"
+    return formatter.string(from: NSNumber(value: amount)) ?? (amount < 0 ? "−$\(Int(abs(amount)))" : "$\(Int(amount))")
+}
+
+func parseDateKey(_ key: String?) -> Date? {
+    guard let key, key.count >= 10 else { return nil }
+    let formatter = DateFormatter()
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd"
+    return formatter.date(from: String(key.prefix(10)))
+}
+
+func weekdayName(_ weekday: Int) -> String {
+    let names = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+    guard weekday >= 0, weekday < names.count else { return "Sunday" }
+    return names[weekday]
 }
 
 enum Mood: Int, Codable, CaseIterable, Identifiable {
@@ -119,6 +138,38 @@ struct MoneyTransaction: Identifiable, Hashable, Codable {
     var category: String
     var date: String
     var isIncome: Bool
+}
+
+struct CategoryAllocation: Identifiable, Hashable, Codable {
+    var id: String
+    var category: String
+    var amount: Double
+}
+
+struct TransactionSplit: Identifiable, Hashable, Codable {
+    var id: String
+    var allocations: [CategoryAllocation]
+
+    var total: Double { allocations.reduce(0) { $0 + $1.amount } }
+
+    func amount(in category: String) -> Double {
+        allocations.filter { $0.category == category }.reduce(0) { $0 + $1.amount }
+    }
+}
+
+struct GoalPlanStep: Identifiable, Hashable, Codable {
+    var id: String
+    var title: String
+    var detail: String?
+    var done: Bool
+}
+
+struct GoalPlan: Identifiable, Hashable, Codable {
+    var id: String
+    var steps: [GoalPlanStep]
+    var createdAt: String
+
+    var completedCount: Int { steps.filter(\.done).count }
 }
 
 struct Budget: Identifiable, Hashable, Codable {
@@ -252,10 +303,16 @@ struct AppData: Codable, Equatable {
     var dayCompletions: [DayCompletion] = []
     var goals: [Goal] = []
     var foodLogs: [FoodLog] = []
+    var categoryRules: [CategoryRule] = []
+    var transactionOverrides: [TransactionCategoryOverride] = []
+    var transactionSplits: [TransactionSplit] = []
+    var dismissedRecurring: [String] = []
+    var goalPlans: [GoalPlan] = []
+    var weeklyCheckInWeekday: Int = 0
 }
 
 enum SpendCategory: String, CaseIterable, Identifiable {
-    case housing, food, transport, health, entertainment, shopping, utilities, financial, income, other
+    case housing, food, transport, health, entertainment, shopping, utilities, financial, income, other, uncategorized
     var id: String { rawValue }
     var label: String {
         switch self {
@@ -269,6 +326,7 @@ enum SpendCategory: String, CaseIterable, Identifiable {
         case .financial: "Financial"
         case .income: "Income"
         case .other: "Other"
+        case .uncategorized: "Uncategorized"
         }
     }
 }
@@ -673,6 +731,89 @@ enum MacroGoals {
     static let proteinG = 140.0
     static let carbsG = 230.0
     static let fatG = 70.0
+}
+
+func generateGoalPlan(for goal: Goal) -> GoalPlan {
+    let unit = goal.unit?.trimmingCharacters(in: .whitespacesAndNewlines)
+    let unitLabel = (unit?.isEmpty == false) ? " \(unit!)" : ""
+    let start = goal.startingValue ?? 0
+    let current = goal.currentValue
+    let target = goal.targetValue
+    let startDate = parseDateKey(goal.startDate) ?? Date()
+    let due = parseDateKey(goal.dueDate)
+    let daySpan = due.map { max(7, Calendar.current.dateComponents([.day], from: startDate, to: $0).day ?? 28) } ?? 28
+    let weeks = max(3, min(8, Int((Double(daySpan) / 7).rounded())))
+
+    var steps: [GoalPlanStep] = [
+        GoalPlanStep(
+            id: newId(),
+            title: "Win #1 — show up once",
+            detail: "Spend 10 focused minutes on “\(goal.title)” this week. That’s the whole job.",
+            done: false
+        ),
+        GoalPlanStep(
+            id: newId(),
+            title: "Win #2 — attach a cue",
+            detail: "Link a short routine to this goal so it lands on My Day instead of living in your head.",
+            done: false
+        )
+    ]
+
+    if let target, target > start {
+        let remaining = max(0, target - current)
+        let chunk = remaining / Double(weeks)
+        for week in 1 ... weeks {
+            let mark = current + chunk * Double(week)
+            steps.append(
+                GoalPlanStep(
+                    id: newId(),
+                    title: "Week \(week) — \(formatGoalNumber(mark))\(unitLabel)",
+                    detail: "A little victory: move from \(formatGoalNumber(current)) toward \(formatGoalNumber(target))\(unitLabel). Don’t chase the whole number this week.",
+                    done: false
+                )
+            )
+        }
+    } else {
+        let beats = [
+            "Pick the smallest version you can finish in 15 minutes.",
+            "Repeat that small version on three different days.",
+            "Tell Guardian what got in the way — then shrink the next step.",
+            "Stack one recovery day so the plan doesn’t over-schedule you."
+        ]
+        for (index, beat) in beats.enumerated() {
+            steps.append(
+                GoalPlanStep(
+                    id: newId(),
+                    title: "Win #\(index + 3)",
+                    detail: beat,
+                    done: false
+                )
+            )
+        }
+    }
+
+    steps.append(
+        GoalPlanStep(
+            id: newId(),
+            title: "Weekly check-in",
+            detail: "On \(weekdayName(0)), look at what actually happened and keep only the steps that still fit your week.",
+            done: false
+        )
+    )
+
+    return GoalPlan(id: goal.id, steps: steps, createdAt: ISO8601DateFormatter().string(from: Date()))
+}
+
+func formatGoalNumber(_ value: Double) -> String {
+    value == value.rounded() ? String(Int(value)) : String(format: "%g", value)
+}
+
+func routinesLinked(to goalId: String, in data: AppData) -> [Habit] {
+    data.habits.filter { $0.goalId == goalId }
+}
+
+func activitiesLinked(to goalId: String, in data: AppData) -> [ActivityItem] {
+    data.activities.filter { $0.goalId == goalId }
 }
 
 enum DateKey {

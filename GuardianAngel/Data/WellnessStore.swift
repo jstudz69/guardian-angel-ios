@@ -10,11 +10,15 @@ final class WellnessStore {
 
     private var lastFingerprint: String?
     private var userId: String?
+    private var failCount = 0
+    private var blockedKey: String?
 
     func attach(userId: String?) {
         self.userId = userId
         profile = loadCached(userId: userId)
         lastFingerprint = profile?.dataFingerprint
+        failCount = 0
+        blockedKey = nil
     }
 
     func refresh(
@@ -33,20 +37,44 @@ final class WellnessStore {
         )
         snapshot = snap
         guard CoachContext.snapshotHasSignal(snap) else { return }
-        if !force, let profile, profile.dataFingerprint == snap.fingerprint, !isStale(profile) {
+        if !force, let profile, profile.dataFingerprint == snap.fingerprint, profile.localFallback != true, !isStale(profile) {
             return
         }
         if isAnalyzing { return }
+        if !force, blockedKey == snap.fingerprint { return }
         isAnalyzing = true
         lastError = nil
         defer { isAnalyzing = false }
         do {
-            let next = try await api.analyzeWellness(snapshot: snap, previous: profile)
+            let next = try await api.analyzeWellness(snapshot: snap, previous: profile?.localFallback == true ? nil : profile)
             profile = next
             lastFingerprint = next.dataFingerprint
-            saveCached(next, userId: userId)
+            failCount = 0
+            blockedKey = nil
+            if next.localFallback != true {
+                saveCached(next, userId: userId)
+            }
         } catch {
-            lastError = error.localizedDescription
+            failCount += 1
+            let local = CoachContext.localProfile(from: snap)
+            if profile == nil || profile?.localFallback == true || isStale(profile ?? local) {
+                profile = local
+                lastFingerprint = local.dataFingerprint
+            }
+            let message = error.localizedDescription
+            let unavailable = message.localizedCaseInsensitiveContains("failed to analyze")
+                || message.localizedCaseInsensitiveContains("timed out")
+                || message.localizedCaseInsensitiveContains("timeout")
+                || message.contains("502")
+                || message.contains("503")
+                || message.contains("500")
+                || message.localizedCaseInsensitiveContains("credit")
+            if unavailable {
+                lastError = "Using a local read until the coach is back."
+            } else {
+                lastError = message
+            }
+            if failCount >= 2 { blockedKey = snap.fingerprint }
         }
     }
 

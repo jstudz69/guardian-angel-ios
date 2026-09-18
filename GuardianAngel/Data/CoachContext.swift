@@ -12,6 +12,7 @@ enum CoachContext {
         "log_food",
         "create_calendar_event",
         "apply_day_plan",
+        "create_goal_plan",
     ]
 
     static func appSummary(
@@ -28,10 +29,10 @@ enum CoachContext {
         let period: [PeriodMoney] = bankLinked
             ? plaidTransactions
                 .filter { !$0.pending && inRange($0.date, start: range.start, end: range.end) }
-                .map { PeriodMoney(from: $0) }
+                .map { PeriodMoney(from: $0, data: data) }
             : data.transactions
                 .filter { inRange($0.date, start: range.start, end: range.end) }
-                .map { PeriodMoney(from: $0) }
+                .map { PeriodMoney(from: $0, data: data) }
         let spend = period.filter { !$0.isIncome }
         let incomeTx = period.filter(\.isIncome)
         let income = incomeTx.reduce(0) { $0 + $1.amount }
@@ -78,7 +79,7 @@ enum CoachContext {
 
         let warnings = spendRows.compactMap { row -> String? in
             if let pct = row.pctOfBudget, pct > 100 {
-                return "\(row.label) is over budget (\(pct)% of \(row.budget.map(formatDollars) ?? "limit")) — spent \(formatDollars(row.spent))."
+                return "\(row.label) is over budget (\(pct)% of \(row.budget.map { formatDollars($0) } ?? "limit")) — spent \(formatDollars(row.spent))."
             }
             if let pct = row.pctOfBudget, pct >= 85 {
                 return "\(row.label) is close to its budget (\(pct)%) — \(formatDollars(row.spent)) spent."
@@ -87,8 +88,8 @@ enum CoachContext {
         }
 
         let recentSource: [PeriodMoney] = bankLinked
-            ? plaidTransactions.filter { !$0.pending }.prefix(12).map { PeriodMoney(from: $0) }
-            : data.transactions.prefix(12).map { PeriodMoney(from: $0) }
+            ? plaidTransactions.filter { !$0.pending }.prefix(12).map { PeriodMoney(from: $0, data: data) }
+            : data.transactions.prefix(12).map { PeriodMoney(from: $0, data: data) }
 
         return AgentAppSummary(
             monthKey: String(dateKey().prefix(7)),
@@ -144,8 +145,8 @@ enum CoachContext {
         let month = String(dateKey().prefix(7))
         let prior = priorMonthKey()
         let monthTx: [PeriodMoney] = bankLinked
-            ? plaidTransactions.filter { !$0.pending && $0.date.hasPrefix(month) }.map { PeriodMoney(from: $0) }
-            : data.transactions.filter { $0.date.hasPrefix(month) }.map { PeriodMoney(from: $0) }
+            ? plaidTransactions.filter { !$0.pending && $0.date.hasPrefix(month) }.map { PeriodMoney(from: $0, data: data) }
+            : data.transactions.filter { $0.date.hasPrefix(month) }.map { PeriodMoney(from: $0, data: data) }
         let spent = monthTx.filter { !$0.isIncome }.reduce(0) { $0 + $1.amount }
         let income = monthTx.filter(\.isIncome).reduce(0) { $0 + $1.amount }
         let priorSpent: Double = bankLinked
@@ -213,13 +214,13 @@ enum CoachContext {
             behaviorReflectionCount: 0,
             dualReflectionCount: 0,
             weeklyMood: weekly,
-            recentEntries: journalSorted.prefix(6).map {
+            recentEntries: journalSorted.prefix(4).map {
                 WellnessJournalEntry(
                     date: String($0.createdAt.prefix(10)),
                     mood: $0.mood,
                     moodLabel: $0.moodLabel,
-                    title: truncate($0.title.isEmpty ? "Untitled" : $0.title, 60),
-                    snippet: truncate($0.body, 160)
+                    title: truncate($0.title.isEmpty ? "Untitled" : $0.title, 48),
+                    snippet: truncate($0.body, 120)
                 )
             }
         )
@@ -259,7 +260,7 @@ enum CoachContext {
             overTargetToday: items.filter(\.overTarget).count,
             weeklyConsistency: (consistency * 100).rounded() / 100,
             totalMinutesThisWeek: items.reduce(0) { $0 + $1.weekMinutes },
-            items: items
+            items: Array(items.prefix(10))
         )
 
         let goals = WellnessGoals(
@@ -335,6 +336,67 @@ enum CoachContext {
             || (snapshot.health?.daysReporting ?? 0) > 0
     }
 
+    static func localProfile(from snapshot: WellnessSnapshot) -> WellnessProfile {
+        let financeScore: Int = {
+            if snapshot.finance.txnCount == 0 { return 45 }
+            if let savings = snapshot.finance.savingsRate { return min(92, max(28, 55 + savings / 3)) }
+            return snapshot.finance.netCashflow >= 0 ? 68 : 42
+        }()
+        let mentalScore: Int = {
+            guard let mood = snapshot.journal.avgMood7d else { return snapshot.journal.entryCount > 0 ? 58 : 48 }
+            return min(92, max(28, Int((mood / 5) * 80 + 10)))
+        }()
+        let habitScore: Int = {
+            if snapshot.habits.defined == 0 { return 48 }
+            return min(92, max(30, Int(snapshot.habits.weeklyConsistency * 80 + 12)))
+        }()
+        let healthScore: Int = {
+            var scores = [financeScore, mentalScore, habitScore]
+            if let hours = snapshot.health?.lastNightSleepHours {
+                scores.append(hours >= 7 ? 78 : hours >= 6 ? 62 : 44)
+            }
+            return min(95, max(30, scores.reduce(0, +) / scores.count))
+        }()
+        let guidance: String = {
+            if let first = snapshot.connections.first?.signal, !first.isEmpty { return first }
+            if snapshot.finance.budgets.contains(where: \.overBudget) {
+                return "A category is already over its limit. Cap the loudest one and the month can still land near plan."
+            }
+            if snapshot.habits.defined > 0 && snapshot.habits.loggedToday == 0 {
+                return "Your habits are defined but nothing is checked off yet. One small completion keeps the streak honest."
+            }
+            return "Log habits, spending, and a journal entry so Guardian can connect the dots."
+        }()
+        return WellnessProfile(
+            updatedAt: ISO8601DateFormatter().string(from: Date()),
+            dataFingerprint: snapshot.fingerprint,
+            archetype: healthScore >= 70 ? "Steady on" : healthScore >= 50 ? "In motion" : "Getting started",
+            healthScore: healthScore,
+            factors: WellnessFactors(
+                financial: WellnessFactor(score: financeScore, label: snapshot.finance.txnCount == 0 ? "Quiet money" : "Money pulse", note: "A local read from this month’s ledger."),
+                mental: WellnessFactor(score: mentalScore, label: snapshot.journal.entryCount == 0 ? "No journal yet" : "Mood check", note: "Based on what you’ve written lately."),
+                behavioral: WellnessFactor(score: habitScore, label: snapshot.habits.defined == 0 ? "No routines yet" : "Habit pulse", note: "From this week’s completions.")
+            ),
+            connections: snapshot.connections.prefix(3).map(\.signal),
+            strengths: snapshot.habits.loggedToday > 0 ? ["You showed up today"] : [],
+            growthAreas: snapshot.finance.budgets.contains(where: \.overBudget) ? ["A budget is stretched"] : [],
+            guidance: guidance,
+            nextStep: "Open the pillar that feels loudest and do one small thing.",
+            localFallback: true
+        )
+    }
+
+    static func isGoalPlan(_ text: String) -> Bool {
+        let t = text.lowercased()
+        return t.range(of: #"\b(plan|break(?:\s*down)?|chunk|steps?)\b"#, options: .regularExpression) != nil
+            && t.range(of: #"\bgoals?\b"#, options: .regularExpression) != nil
+    }
+
+    static func parseGoalTitle(_ text: String, goals: [Goal]) -> Goal? {
+        let t = text.lowercased()
+        return goals.first { t.contains($0.title.lowercased()) } ?? goals.first
+    }
+
     static func isPlanMyDay(_ text: String) -> Bool {
         let t = text.lowercased()
         return t.range(of: #"\bplan (my |the |out (my |the )?)?(day|today|tomorrow)\b"#, options: .regularExpression) != nil
@@ -397,8 +459,9 @@ enum CoachContext {
     }
 
     private static func categoryOptions(_ data: AppData) -> [AgentCategory] {
-        SpendCategory.allCases.map { AgentCategory(value: $0.rawValue, label: $0.label) }
-            + data.customCategories.map { AgentCategory(value: $0.id, label: $0.label) }
+        CategoryEngine.options(custom: data.customCategories, includeIncome: true).map {
+            AgentCategory(value: $0.id, label: $0.label)
+        }
     }
 
     private static func priorMonthKey() -> String {
@@ -468,23 +531,49 @@ private struct PeriodMoney {
         )
     }
 
-    init(from tx: MoneyTransaction) {
+    init(from tx: MoneyTransaction, data: AppData) {
         id = tx.id
         date = String(tx.date.prefix(10))
         name = tx.description
         merchantName = nil
         amount = tx.amount
-        category = tx.category
+        category = CategoryEngine.resolve(
+            event: MoneyEvent(
+                id: tx.id,
+                date: String(tx.date.prefix(10)),
+                name: tx.description,
+                merchant: nil,
+                amount: tx.amount,
+                isIncome: tx.isIncome,
+                storedCategory: tx.category,
+                isPlaid: false
+            ),
+            overrides: data.transactionOverrides,
+            rules: data.categoryRules
+        )
         isIncome = tx.isIncome
     }
 
-    init(from tx: PlaidBankTransaction) {
+    init(from tx: PlaidBankTransaction, data: AppData) {
         id = tx.id
         date = String(tx.date.prefix(10))
         name = tx.displayName
         merchantName = tx.merchantName
         amount = tx.dollars
-        category = tx.isIncome ? SpendCategory.income.rawValue : mapPlaidCategory(tx.category)
+        category = CategoryEngine.resolve(
+            event: MoneyEvent(
+                id: tx.id,
+                date: String(tx.date.prefix(10)),
+                name: tx.displayName,
+                merchant: tx.merchantName,
+                amount: tx.dollars,
+                isIncome: tx.isIncome,
+                storedCategory: nil,
+                isPlaid: true
+            ),
+            overrides: data.transactionOverrides,
+            rules: data.categoryRules
+        )
         isIncome = tx.isIncome
     }
 }

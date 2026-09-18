@@ -29,11 +29,57 @@ struct FoodSearchHit: Decodable, Identifiable {
 
     var id: String { foodId }
     var displayName: String { brand.map { "\(name) (\($0))" } ?? name }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlexKey.self)
+        foodId = c.flexString("foodId", "food_id", "id") ?? ""
+        name = c.flexString("name", "food_name") ?? "Food"
+        brand = c.flexString("brand", "brand_name")
+        servingId = c.flexString("servingId", "serving_id")
+        servingDescription = c.flexString("servingDescription", "serving_description", "description")
+        calories = c.flexDouble("calories")
+        proteinG = c.flexDouble("proteinG", "protein_g", "protein")
+        carbsG = c.flexDouble("carbsG", "carbs_g", "carbohydrate")
+        fatG = c.flexDouble("fatG", "fat_g", "fat")
+    }
 }
 
 struct FoodSearchResponse: Decodable {
     var results: [FoodSearchHit]
     var total: Int?
+
+    init(results: [FoodSearchHit], total: Int?) {
+        self.results = results
+        self.total = total
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlexKey.self)
+        if let rows = try? c.decode([FoodSearchHit].self, forKey: FlexKey("results")) {
+            results = rows
+        } else if let rows = try? c.decode([FoodSearchHit].self, forKey: FlexKey("foods")) {
+            results = rows
+        } else if let wrapped = try? c.decode(FoodListWrap.self, forKey: FlexKey("foods")) {
+            results = wrapped.rows
+        } else {
+            results = []
+        }
+        total = c.flexDouble("total").map { Int($0) } ?? results.count
+    }
+}
+
+private struct FoodListWrap: Decodable {
+    var rows: [FoodSearchHit]
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlexKey.self)
+        if let rows = try? c.decode([FoodSearchHit].self, forKey: FlexKey("food")) {
+            self.rows = rows
+        } else if let one = try? c.decode(FoodSearchHit.self, forKey: FlexKey("food")) {
+            self.rows = [one]
+        } else {
+            self.rows = []
+        }
+    }
 }
 
 struct FoodServingOption: Decodable, Identifiable {
@@ -45,6 +91,27 @@ struct FoodServingOption: Decodable, Identifiable {
     var fatG: Double
     var isDefault: Bool?
     var id: String { servingId }
+
+    init(servingId: String, description: String, calories: Double, proteinG: Double, carbsG: Double, fatG: Double, isDefault: Bool?) {
+        self.servingId = servingId
+        self.description = description
+        self.calories = calories
+        self.proteinG = proteinG
+        self.carbsG = carbsG
+        self.fatG = fatG
+        self.isDefault = isDefault
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlexKey.self)
+        servingId = c.flexString("servingId", "serving_id", "id") ?? "default"
+        description = c.flexString("description", "servingDescription", "serving_description", "serving_description") ?? "1 serving"
+        calories = c.flexDouble("calories") ?? 0
+        proteinG = c.flexDouble("proteinG", "protein_g", "protein") ?? 0
+        carbsG = c.flexDouble("carbsG", "carbs_g", "carbohydrate") ?? 0
+        fatG = c.flexDouble("fatG", "fat_g", "fat") ?? 0
+        isDefault = c.flexBool("isDefault", "is_default")
+    }
 }
 
 struct FoodDetail: Decodable {
@@ -52,6 +119,65 @@ struct FoodDetail: Decodable {
     var name: String
     var brand: String?
     var servings: [FoodServingOption]
+
+    init(foodId: String, name: String, brand: String?, servings: [FoodServingOption]) {
+        self.foodId = foodId
+        self.name = name
+        self.brand = brand
+        self.servings = servings
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlexKey.self)
+        foodId = c.flexString("foodId", "food_id", "id") ?? ""
+        name = c.flexString("name", "food_name") ?? "Food"
+        brand = c.flexString("brand", "brand_name")
+        servings = Self.decodeServings(c)
+    }
+
+    private static func decodeServings(_ c: KeyedDecodingContainer<FlexKey>) -> [FoodServingOption] {
+        if let rows = try? c.decode([FoodServingOption].self, forKey: FlexKey("servings")), !rows.isEmpty {
+            return rows
+        }
+        if let wrapped = try? c.decode(ServingWrap.self, forKey: FlexKey("servings")) {
+            return wrapped.rows
+        }
+        return []
+    }
+}
+
+struct FoodStatus: Decodable {
+    var configured: Bool?
+    var outboundIp: String?
+    var tokenOk: Bool?
+    var fatsecretError: String?
+    var scope: String?
+    var allowlist: FoodAllowlistHint?
+
+    var guidance: String? { allowlist?.guidance }
+}
+
+struct FoodAllowlistHint: Decodable {
+    var likelyInbound: [String]?
+    var likelyOutbound: [String]?
+    var outboundIpOnDashboardList: Bool?
+    var inboundOnDashboard: Bool?
+    var guidance: String?
+}
+
+private struct ServingWrap: Decodable {
+    var rows: [FoodServingOption]
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: FlexKey.self)
+        if let rows = try? c.decode([FoodServingOption].self, forKey: FlexKey("serving")) {
+            self.rows = rows
+        } else if let one = try? c.decode(FoodServingOption.self, forKey: FlexKey("serving")) {
+            self.rows = [one]
+        } else {
+            self.rows = []
+        }
+    }
 }
 
 struct HealthToday: Decodable {
@@ -186,11 +312,42 @@ struct APIClient {
     }
 
     func searchFoods(_ query: String) async throws -> FoodSearchResponse {
-        try await get("api/food/search?q=\(query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? query)", authorized: true)
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return FoodSearchResponse(results: [], total: 0) }
+        let isBarcode = trimmed.allSatisfy(\.isNumber) && trimmed.count >= 8
+        var items = [URLQueryItem(name: "q", value: trimmed)]
+        if isBarcode {
+            items.append(URLQueryItem(name: "barcode", value: trimmed))
+        }
+        do {
+            let search = try await foodGet("api/food/search", query: items) as FoodSearchResponse
+            if search.results.isEmpty, isBarcode, let barcode = await barcodeLookup(trimmed) {
+                return barcode
+            }
+            return search
+        } catch {
+            if isBarcode, let barcode = await barcodeLookup(trimmed) {
+                return barcode
+            }
+            throw error
+        }
+    }
+
+    private func barcodeLookup(_ code: String) async -> FoodSearchResponse? {
+        try? await foodGet("api/food/barcode", query: [URLQueryItem(name: "code", value: code)])
     }
 
     func foodDetail(_ foodId: String) async throws -> FoodDetail {
-        try await get("api/food/\(foodId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? foodId)", authorized: true)
+        let encoded = foodId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "/"))) ?? foodId
+        let detail: FoodDetail = try await foodGet("api/food/\(encoded)", query: [])
+        if detail.servings.isEmpty {
+            throw APIClientError.badStatus(404, "No servings returned for that food.")
+        }
+        return detail
+    }
+
+    func foodStatus() async throws -> FoodStatus {
+        try await foodGet("api/food/status", query: [])
     }
 
     func healthSummary(days: Int = 30) async throws -> HealthCoachSummary {
@@ -315,9 +472,20 @@ struct APIClient {
     func analyzeWellness(snapshot: WellnessSnapshot, previous: WellnessProfile?) async throws -> WellnessProfile {
         let response: WellnessAnalyzeResponse = try await postEncodable(
             "api/wellness/analyze",
-            body: WellnessAnalyzeRequest(snapshot: snapshot, previousProfile: previous)
+            body: WellnessAnalyzeRequest(snapshot: snapshot, previousProfile: previous?.localFallback == true ? nil : previous),
+            timeout: 55
         )
         return response.profile
+    }
+
+    private func foodGet<T: Decodable>(_ path: String, query: [URLQueryItem]) async throws -> T {
+        if query.isEmpty {
+            return try await request(try makeURL(path), method: "GET", authorized: true, timeout: 30, snakeCase: false)
+        }
+        var components = URLComponents(url: try makeURL(path), resolvingAgainstBaseURL: false)
+        components?.queryItems = query
+        guard let url = components?.url else { throw APIClientError.invalidURL }
+        return try await request(url, method: "GET", authorized: true, timeout: 30, snakeCase: false)
     }
 
     private func makeURL(_ path: String) throws -> URL {
@@ -334,10 +502,10 @@ struct APIClient {
         try await request(try makeURL(path), method: "POST", authorized: true, body: try JSONSerialization.data(withJSONObject: body))
     }
 
-    private func postEncodable<Body: Encodable, T: Decodable>(_ path: String, body: Body) async throws -> T {
+    private func postEncodable<Body: Encodable, T: Decodable>(_ path: String, body: Body, timeout: TimeInterval = 15) async throws -> T {
         let encoder = JSONEncoder()
         encoder.outputFormatting = []
-        return try await request(try makeURL(path), method: "POST", authorized: true, body: try encoder.encode(body), snakeCase: false)
+        return try await request(try makeURL(path), method: "POST", authorized: true, body: try encoder.encode(body), timeout: timeout, snakeCase: false)
     }
 
     private func request<T: Decodable>(
@@ -345,11 +513,12 @@ struct APIClient {
         method: String,
         authorized: Bool,
         body: Data? = nil,
+        timeout: TimeInterval = 15,
         snakeCase: Bool = true
     ) async throws -> T {
         var request = URLRequest(url: url)
         request.httpMethod = method
-        request.timeoutInterval = 15
+        request.timeoutInterval = timeout
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         if body != nil {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -357,18 +526,79 @@ struct APIClient {
         }
         if authorized, let token = accessToken() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        } else if authorized {
+            throw APIClientError.badStatus(401, "Sign in required.")
         }
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let contentType = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type") ?? ""
+        if let text = String(data: data, encoding: .utf8),
+           !contentType.contains("application/json"),
+           text.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<") {
+            throw APIClientError.badStatus(status, "API returned HTML instead of JSON.")
+        }
         if !(200 ..< 300).contains(status) {
             let message = (try? JSONDecoder().decode(APIMessage.self, from: data))?.error
+            if status == 401 { throw APIClientError.badStatus(401, message ?? "Sign in required.") }
             throw APIClientError.badStatus(status, message ?? "API returned HTTP \(status)")
         }
         let decoder = JSONDecoder()
         if snakeCase {
             decoder.keyDecodingStrategy = .convertFromSnakeCase
         }
-        return try decoder.decode(T.self, from: data)
+        do {
+            return try decoder.decode(T.self, from: data)
+        } catch {
+            if snakeCase {
+                throw error
+            }
+            let fallback = JSONDecoder()
+            fallback.keyDecodingStrategy = .convertFromSnakeCase
+            return try fallback.decode(T.self, from: data)
+        }
+    }
+}
+
+private struct FlexKey: CodingKey, Hashable {
+    var stringValue: String
+    var intValue: Int?
+    init(_ value: String) { stringValue = value; intValue = nil }
+    init?(stringValue: String) { self.stringValue = stringValue; intValue = nil }
+    init?(intValue: Int) { stringValue = String(intValue); self.intValue = intValue }
+}
+
+private extension KeyedDecodingContainer where K == FlexKey {
+    func flexString(_ keys: String...) -> String? {
+        for key in keys {
+            let coding = FlexKey(key)
+            if let value = try? decodeIfPresent(String.self, forKey: coding), !value.isEmpty { return value }
+            if let value = try? decodeIfPresent(Int.self, forKey: coding) { return String(value) }
+            if let value = try? decodeIfPresent(Double.self, forKey: coding) { return String(Int(value)) }
+        }
+        return nil
+    }
+
+    func flexDouble(_ keys: String...) -> Double? {
+        for key in keys {
+            let coding = FlexKey(key)
+            if let value = try? decodeIfPresent(Double.self, forKey: coding) { return value }
+            if let value = try? decodeIfPresent(Int.self, forKey: coding) { return Double(value) }
+            if let value = try? decodeIfPresent(String.self, forKey: coding), let parsed = Double(value) { return parsed }
+        }
+        return nil
+    }
+
+    func flexBool(_ keys: String...) -> Bool? {
+        for key in keys {
+            let coding = FlexKey(key)
+            if let value = try? decodeIfPresent(Bool.self, forKey: coding) { return value }
+            if let value = try? decodeIfPresent(Int.self, forKey: coding) { return value != 0 }
+            if let value = try? decodeIfPresent(String.self, forKey: coding) {
+                if value == "1" || value.lowercased() == "true" { return true }
+                if value == "0" || value.lowercased() == "false" { return false }
+            }
+        }
+        return nil
     }
 }
 

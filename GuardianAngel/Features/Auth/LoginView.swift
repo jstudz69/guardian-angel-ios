@@ -19,7 +19,7 @@ struct LoginView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 VStack(alignment: .leading, spacing: 8) {
-                    NightKicker(text: "Guardian Angel", color: Theme.lime)
+                    NightKicker(text: "Trellis", color: Theme.lime)
                     Text(mode == .signIn ? "Sign in" : "Create account")
                         .font(TypeScale.title)
                         .foregroundStyle(Theme.text)
@@ -52,6 +52,21 @@ struct LoginView: View {
                     enabled: session.isConfigured && !loading && (mode == .signIn ? canSignIn : canSignUp),
                     action: submit
                 )
+
+                VStack(spacing: 10) {
+                    NightButton(
+                        label: "Continue with Google",
+                        variant: .ghost,
+                        enabled: session.isConfigured && !loading,
+                        action: { run { try await session.signInWithGoogle() } }
+                    )
+                    NightButton(
+                        label: "Continue with Apple",
+                        variant: .ghost,
+                        enabled: session.isConfigured && !loading,
+                        action: { run { try await session.signInWithApple() } }
+                    )
+                }
             }
             .padding(24)
         }
@@ -69,15 +84,21 @@ struct LoginView: View {
     }
 
     private func submit() {
+        run {
+            if mode == .signIn {
+                try await session.signIn(email: email, password: password)
+            } else {
+                try await session.signUp(name: name, email: email, password: password)
+            }
+        }
+    }
+
+    private func run(_ work: @escaping () async throws -> Void) {
         loading = true
         error = nil
         Task {
             do {
-                if mode == .signIn {
-                    try await session.signIn(email: email, password: password)
-                } else {
-                    try await session.signUp(name: name, email: email, password: password)
-                }
+                try await work()
             } catch {
                 self.error = error.localizedDescription
             }

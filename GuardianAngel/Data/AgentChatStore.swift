@@ -38,6 +38,30 @@ final class AgentChatStore {
         let user = ChatMessage(id: newId(), role: "user", text: trimmed)
         messages.append(user)
 
+        if CoachContext.isGoalPlan(trimmed) {
+            let active = data.goals.filter { !$0.completed }
+            if let goal = CoachContext.parseGoalTitle(trimmed, goals: active) {
+                let plan = generateGoalPlan(for: goal)
+                store.saveGoalPlan(plan)
+                messages.append(
+                    ChatMessage(
+                        id: newId(),
+                        role: "assistant",
+                        text: "I broke “\(goal.title)” into \(plan.steps.count) little victories. Check Habits → Goals — mark them off one at a time instead of chasing the whole number."
+                    )
+                )
+            } else {
+                messages.append(
+                    ChatMessage(
+                        id: newId(),
+                        role: "assistant",
+                        text: "Add a goal first, then ask me to break it into little victories."
+                    )
+                )
+            }
+            return
+        }
+
         if CoachContext.isPlanMyDay(trimmed) {
             let date = CoachContext.parsePlanDate(trimmed)
             let intensity = CoachContext.parsePlanIntensity(trimmed)

@@ -8,10 +8,11 @@ struct GoalEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var title: String
     @State private var description: String
-    @State private var dueDate: String
-    @State private var startDate: String
+    @State private var startDateValue: Date
+    @State private var hasTargetDate: Bool
+    @State private var targetDateValue: Date
     @State private var targetValue: String
-    @State private var startingValue: String
+    @State private var currentValue: String
     @State private var unit: String
     @State private var project: String
     @State private var imageColor: String
@@ -31,10 +32,11 @@ struct GoalEditor: View {
         let goal = existing
         _title = State(initialValue: goal?.title ?? "")
         _description = State(initialValue: goal?.description ?? "")
-        _dueDate = State(initialValue: goal?.dueDate ?? "")
-        _startDate = State(initialValue: goal?.startDate ?? dateKey())
+        _startDateValue = State(initialValue: parseDateKey(goal?.startDate) ?? Date())
+        _hasTargetDate = State(initialValue: parseDateKey(goal?.dueDate) != nil)
+        _targetDateValue = State(initialValue: parseDateKey(goal?.dueDate) ?? Calendar.current.date(byAdding: .month, value: 1, to: Date()) ?? Date())
         _targetValue = State(initialValue: goal?.targetValue.map { String($0) } ?? "")
-        _startingValue = State(initialValue: goal?.startingValue.map { String($0) } ?? "0")
+        _currentValue = State(initialValue: String(goal?.currentValue ?? goal?.startingValue ?? 0))
         _unit = State(initialValue: goal?.unit ?? "")
         _project = State(initialValue: goal?.project ?? "")
         _imageColor = State(initialValue: goal?.imageColor ?? Self.colors.randomElement() ?? Self.colors[0])
@@ -112,15 +114,14 @@ struct GoalEditor: View {
                         }
                     }
 
-                    fieldLabel("Dates")
-                    NightField(title: "Start YYYY-MM-DD", text: $startDate, keyboard: .numbersAndPunctuation)
-                    NightField(title: "Target date YYYY-MM-DD", text: $dueDate, keyboard: .numbersAndPunctuation)
+                    NightDateField(title: "Start date", date: $startDateValue)
+                    NightDateField(title: "Target date", date: $targetDateValue, enabled: $hasTargetDate)
 
-                    fieldLabel("Numerical target")
-                    HStack(spacing: 8) {
-                        NightField(title: "Starting", text: $startingValue, keyboard: .decimalPad)
-                        NightField(title: "Target", text: $targetValue, keyboard: .decimalPad)
+                    fieldLabel("Progress")
+                    if existing != nil {
+                        NightField(title: "Current progress", text: $currentValue, keyboard: .decimalPad)
                     }
+                    NightField(title: "Target value", text: $targetValue, keyboard: .decimalPad)
                     NightField(title: "Unit (pages, kg, $)", text: $unit)
                     NightField(title: "Project (optional)", text: $project)
 
@@ -187,7 +188,7 @@ struct GoalEditor: View {
 
     private func save() {
         guard canSave else { return }
-        let start = Double(startingValue.trimmingCharacters(in: .whitespaces)) ?? 0
+        let start = Double(currentValue.trimmingCharacters(in: .whitespaces)) ?? 0
         let target = Double(targetValue.trimmingCharacters(in: .whitespaces))
         let reflection = GoalReflection(
             importance: cleaned(importance),
@@ -206,15 +207,15 @@ struct GoalEditor: View {
         let goal = Goal(
             id: existing?.id ?? newId(),
             title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-            currentValue: existing?.currentValue ?? start,
+            currentValue: start,
             targetValue: target,
             completed: existing?.completed ?? false,
             description: cleaned(description),
             source: existing?.source.isEmpty == false ? existing!.source : "behavior",
             unit: cleaned(unit),
-            dueDate: cleaned(dueDate).map { String($0.prefix(10)) },
-            startDate: cleaned(startDate).map { String($0.prefix(10)) } ?? dateKey(),
-            startingValue: start,
+            dueDate: hasTargetDate ? dateKey(targetDateValue) : nil,
+            startDate: dateKey(startDateValue),
+            startingValue: existing?.startingValue ?? start,
             project: cleaned(project),
             reflection: hasReflection ? reflection : nil,
             createdAt: existing?.createdAt.isEmpty == false

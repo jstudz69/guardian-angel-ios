@@ -21,13 +21,13 @@ enum AppTab: String, CaseIterable, Identifiable, Hashable {
 
     var eyebrow: String {
         switch self {
-        case .home: "Guardian · state of you"
+        case .home: "Trellis · state of you"
         case .finance: "Finance"
         case .habits: "Habits"
         case .food: "Food"
         case .health: "Health"
         case .journal: "Journal"
-        case .profile: "Guardian · profile"
+        case .profile: "Trellis · profile"
         }
     }
 

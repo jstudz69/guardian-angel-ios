@@ -130,6 +130,7 @@ struct HabitsView: View {
             RoutineEditor(
                 existing: habit,
                 goals: behaviorGoals,
+                routineCounts: Dictionary(grouping: store.data.habits.compactMap(\.goalId), by: { $0 }).mapValues(\.count),
                 onSave: { saved in
                     Task { await store.upsertHabit(saved) }
                 },
@@ -219,6 +220,17 @@ struct HabitsView: View {
                         .buttonStyle(.plain)
                         .disabled(applyingPlan)
                     }
+                    if store.appliedPlans[selectedDate] != nil {
+                        HStack(spacing: 8) {
+                            NightAction(label: "Recreate") {
+                                recreateDayPlan()
+                            }
+                            NightAction(label: "Delete plan", solid: false) {
+                                store.clearDayPlan(date: selectedDate)
+                                editor = nil
+                            }
+                        }
+                    }
                     if applyingPlan {
                         Text("Applying…")
                             .font(TypeScale.kicker)
@@ -245,6 +257,19 @@ struct HabitsView: View {
         Task {
             await store.applyDayPlan(
                 intensity: intensity,
+                date: selectedDate,
+                events: calendar.events,
+                health: health.summary
+            )
+            applyingPlan = false
+            editor = nil
+        }
+    }
+
+    private func recreateDayPlan() {
+        applyingPlan = true
+        Task {
+            await store.recreateDayPlan(
                 date: selectedDate,
                 events: calendar.events,
                 health: health.summary
@@ -296,21 +321,29 @@ struct HabitsView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
 
         if let applied {
-            Button {
-                editor = .plan
-            } label: {
-                HStack {
+            HStack(spacing: 12) {
+                Button {
+                    editor = .plan
+                } label: {
                     NightKicker(text: "\(applied.intensity.capitalized) plan · \(applied.restMinutes)m rest", color: Theme.lime)
-                    Spacer()
-                    Text("Change")
-                        .font(TypeScale.kicker)
-                        .foregroundStyle(Theme.muted)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
-                .background(Theme.urgentFill)
+                .buttonStyle(.plain)
+                Spacer()
+                Button("Recreate") {
+                    recreateDayPlan()
+                }
+                .font(TypeScale.kicker)
+                .foregroundStyle(Theme.lime)
+                .disabled(applyingPlan)
+                Button("Delete") {
+                    store.clearDayPlan(date: selectedDate)
+                }
+                .font(TypeScale.kicker)
+                .foregroundStyle(Theme.coral)
             }
-            .buttonStyle(.plain)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
+            .background(Theme.urgentFill)
             .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         }
 
@@ -347,6 +380,7 @@ struct HabitsView: View {
             searchBar {
                 editor = .goal(nil)
             }
+            weeklyCheckIn
             if filtered.isEmpty {
                 Button {
                     editor = .goal(nil)
@@ -388,7 +422,7 @@ struct HabitsView: View {
                                 color: Color(hex: goal.imageColor) ?? Theme.text.opacity(0.45)
                             )
                             if let due = goal.dueDate, !due.isEmpty {
-                                Text(shortDateLabel(due))
+                                Text("Target \(shortDateLabel(due))")
                                     .font(TypeScale.kicker)
                                     .foregroundStyle(Theme.faint)
                             }
@@ -405,13 +439,100 @@ struct HabitsView: View {
                     .buttonStyle(.plain)
                     .contextMenu {
                         Button("Edit") { editor = .goal(goal) }
-                        Button("Delete", role: .destructive) {
+                        Button("Ask coach for a plan") { store.recreateGoalPlan(for: goal) }
+                        if store.data.goalPlans.contains(where: { $0.id == goal.id }) {
+                            Button("Recreate plan") { store.recreateGoalPlan(for: goal) }
+                            Button("Delete plan", role: .destructive) { store.deleteGoalPlan(goalId: goal.id) }
+                        }
+                        Button("Delete goal", role: .destructive) {
                             Task { await store.deleteGoal(id: goal.id) }
+                        }
+                    }
+                    goalPlanBlock(goal)
+                }
+            }
+        }
+    }
+
+    private var weeklyCheckIn: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            NightKicker(text: "Weekly check-in")
+            Text("Guardian asks how habits and goals went every \(weekdayName(store.data.weeklyCheckInWeekday)).")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.muted)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(0 ..< 7, id: \.self) { day in
+                        NightChip(label: String(weekdayName(day).prefix(3)), on: store.data.weeklyCheckInWeekday == day) {
+                            store.setWeeklyCheckInWeekday(day)
+                            Task {
+                                await notifications.sync(
+                                    data: store.data,
+                                    plans: store.appliedPlans,
+                                    events: calendar.events
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+        .padding(20)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+    }
+
+    private func goalPlanBlock(_ goal: Goal) -> some View {
+        let plan = store.data.goalPlans.first { $0.id == goal.id }
+        return VStack(alignment: .leading, spacing: 10) {
+            if let plan {
+                HStack {
+                    NightKicker(text: "Little victories · \(plan.completedCount)/\(plan.steps.count)", color: Theme.lime)
+                    Spacer()
+                    Button("Recreate") { store.recreateGoalPlan(for: goal) }
+                        .font(TypeScale.kicker)
+                        .foregroundStyle(Theme.lime)
+                    Button("Delete") { store.deleteGoalPlan(goalId: goal.id) }
+                        .font(TypeScale.kicker)
+                        .foregroundStyle(Theme.coral)
+                }
+                ForEach(plan.steps) { step in
+                    Button {
+                        store.toggleGoalPlanStep(goalId: goal.id, stepId: step.id)
+                    } label: {
+                        HStack(alignment: .top, spacing: 10) {
+                            ZStack {
+                                Rectangle()
+                                    .stroke(step.done ? Theme.lime : Theme.text.opacity(0.4), lineWidth: 1)
+                                    .background(step.done ? Theme.lime : Color.clear)
+                                    .frame(width: 18, height: 18)
+                                if step.done {
+                                    Text("✓").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.bg)
+                                }
+                            }
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(step.title)
+                                    .font(.system(size: 14, weight: .medium))
+                                    .strikethrough(step.done)
+                                    .foregroundStyle(step.done ? Theme.faint : Theme.text)
+                                if let detail = step.detail, !detail.isEmpty {
+                                    Text(detail)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(Theme.muted)
+                                }
+                            }
+                            Spacer()
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+            } else {
+                NightAction(label: "Ask coach for a plan") {
+                    store.recreateGoalPlan(for: goal)
+                }
+            }
+        }
+        .padding(.horizontal, 20)
+        .padding(.bottom, 16)
     }
 
     private var activitiesPane: some View {

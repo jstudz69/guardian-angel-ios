@@ -14,6 +14,7 @@
 		149BAE7E180C2AA8671691FE /* FoodView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 652DEF1EF18445C8502EDF7F /* FoodView.swift */; };
 		1DDD62F26F2FAA4BCA4D751A /* PlaidStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8424493BC9990135C33B66FE /* PlaidStore.swift */; };
 		1E7F7754BBDD1ED00EE21D07 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11C7E351EE6EF73F244576C /* Models.swift */; };
+		A4C91E2B7D3E48F1A0B25C84 /* CategoryEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D12F3A8E4C59A2B1C36D95 /* CategoryEngine.swift */; };
 		1E862E9DC259A764C2F9C2FB /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 2D88448D8717E02698D7EAB6 /* Supabase */; };
 		35938F4F8A27D903FBE33B8C /* MainTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61C6DAD673B3557FDBBEA16E /* MainTabView.swift */; };
 		410C5C23B9E7E03B3950B9C2 /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD54CF45EBCA9468A8ACF863 /* APIClient.swift */; };
@@ -46,6 +47,7 @@
 		D3CB8EDB123DFEE28DF7A9B6 /* ProfileView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88DA7B60133F1CC2C835FF27 /* ProfileView.swift */; };
 		EF57064D71E0745EEE96A3A3 /* AppTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C33F5C5590DE2AFAEBF99D /* AppTab.swift */; };
 		F2B5B8509217A132B558C863 /* HealthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58E2E84E5315CE96CC049072 /* HealthView.swift */; };
+		C8E03F4B9A5D60B3C2D47E06 /* HealthMetricDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9F14A5C0B6E71C4D3E58F17 /* HealthMetricDetailView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -63,6 +65,7 @@
 		436A314A0092CA8EB9720AA4 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		46470C9DACFD89187325443E /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		58E2E84E5315CE96CC049072 /* HealthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthView.swift; sourceTree = "<group>"; };
+		D9F14A5C0B6E71C4D3E58F17 /* HealthMetricDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthMetricDetailView.swift; sourceTree = "<group>"; };
 		5F17364564AD671D9C4E6071 /* CoachContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachContext.swift; sourceTree = "<group>"; };
 		61C6DAD673B3557FDBBEA16E /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		652DEF1EF18445C8502EDF7F /* FoodView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodView.swift; sourceTree = "<group>"; };
@@ -79,6 +82,7 @@
 		9915B44508A979520D2B0F34 /* FinanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinanceView.swift; sourceTree = "<group>"; };
 		A07704C80DBCFB4DF54048AA /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		A11C7E351EE6EF73F244576C /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		B7D12F3A8E4C59A2B1C36D95 /* CategoryEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CategoryEngine.swift; sourceTree = "<group>"; };
 		A2F77B899DC6C994B1614C82 /* HabitsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HabitsView.swift; sourceTree = "<group>"; };
 		A7D120B36AAACB9505953820 /* HealthReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HealthReading.swift; sourceTree = "<group>"; };
 		A948B61A37B3F3CF2B31447E /* JournalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JournalView.swift; sourceTree = "<group>"; };
@@ -207,6 +211,7 @@
 			isa = PBXGroup;
 			children = (
 				58E2E84E5315CE96CC049072 /* HealthView.swift */,
+				D9F14A5C0B6E71C4D3E58F17 /* HealthMetricDetailView.swift */,
 			);
 			path = Health;
 			sourceTree = "<group>";
@@ -225,6 +230,7 @@
 				9042F69F11575993B973CFED /* HealthMetricsStore.swift */,
 				A7D120B36AAACB9505953820 /* HealthReading.swift */,
 				A11C7E351EE6EF73F244576C /* Models.swift */,
+				B7D12F3A8E4C59A2B1C36D95 /* CategoryEngine.swift */,
 				8424493BC9990135C33B66FE /* PlaidStore.swift */,
 				73EA30D31FFBC8B5441AEECB /* WellnessStore.swift */,
 			);
@@ -389,11 +395,13 @@
 				C023D479A0DC400B50091D63 /* HealthMetricsStore.swift in Sources */,
 				778251B17203CECC2F019CD4 /* HealthReading.swift in Sources */,
 				F2B5B8509217A132B558C863 /* HealthView.swift in Sources */,
+				C8E03F4B9A5D60B3C2D47E06 /* HealthMetricDetailView.swift in Sources */,
 				69B681B3FE728CC598669CC9 /* HomeView.swift in Sources */,
 				5EBE87A87CEFDC8F43C58FDC /* JournalView.swift in Sources */,
 				646AA3582DC4B723E33C3898 /* LoginView.swift in Sources */,
 				35938F4F8A27D903FBE33B8C /* MainTabView.swift in Sources */,
 				1E7F7754BBDD1ED00EE21D07 /* Models.swift in Sources */,
+				A4C91E2B7D3E48F1A0B25C84 /* CategoryEngine.swift in Sources */,
 				42A1413A36AE7CF32FE8EE84 /* NightChrome.swift in Sources */,
 				01CCA190C25E0517BDC2EB23 /* NightUi.swift in Sources */,
 				1DDD62F26F2FAA4BCA4D751A /* PlaidStore.swift in Sources */,
@@ -485,7 +493,7 @@
 				ENABLE_DEBUG_DYLIB = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = GuardianAngel/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Guardian Angel";
+				INFOPLIST_KEY_CFBundleDisplayName = Trellis;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -511,7 +519,7 @@
 				ENABLE_DEBUG_DYLIB = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = GuardianAngel/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "Guardian Angel";
+				INFOPLIST_KEY_CFBundleDisplayName = Trellis;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
