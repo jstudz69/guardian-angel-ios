@@ -76,6 +76,9 @@ struct FocusBlock: Identifiable, Equatable {
 enum FocusEngine {
     static let defaultWindowMinutes = 120
     static let minimumFocusMinutes = 10
+    /// Focus plus rests shorter than this counts as one run. A longer pause resets it.
+    static let workCapMinutes = 120
+    private static let realBreakMinutes = 15
     private static let restOverrideTokens: Set<String> = [
         "lunch", "rest", "break", "nap", "dinner", "breakfast", "brunch", "supper"
     ]
@@ -114,6 +117,7 @@ enum FocusEngine {
         var sprints = 0
         var needLongBreak = false
         var lastEnd: Int?
+        var continuous = 0
 
         func emit(_ kind: FocusBlock.Kind, start: Int, minutes: Int, sprint: Int) {
             let suffix: String
@@ -142,32 +146,48 @@ enum FocusEngine {
 
         for gap in gaps {
             var cursor = gap.0
-            if needLongBreak, let brk = settings.breakMinutes, let lastEnd {
-                if gap.0 - lastEnd >= brk {
+            if let lastEnd {
+                let hole = gap.0 - lastEnd
+                if hole >= realBreakMinutes { continuous = 0 }
+                if needLongBreak, let brk = settings.breakMinutes, hole >= brk {
                     needLongBreak = false
                 }
             }
 
             while cursor < gap.1 {
                 let remaining = gap.1 - cursor
-                if needLongBreak, let brk = settings.breakMinutes {
+                let focusLen = min(settings.focusMinutes, remaining)
+                let capBreak = max(realBreakMinutes, settings.breakMinutes ?? realBreakMinutes)
+                if focusLen >= minimumFocusMinutes, continuous + focusLen > workCapMinutes {
+                    needLongBreak = true
+                }
+
+                if needLongBreak {
+                    let brk = continuous + min(focusLen, settings.focusMinutes) > workCapMinutes
+                        ? capBreak
+                        : max(1, settings.breakMinutes ?? capBreak)
                     if remaining >= brk {
                         emit(.break, start: cursor, minutes: brk, sprint: max(sprints, 1))
                         cursor += brk
                         lastEnd = cursor
                         needLongBreak = false
+                        if brk >= realBreakMinutes {
+                            continuous = 0
+                        } else {
+                            continuous += brk
+                        }
                         continue
                     }
                     break
                 }
 
-                let focusLen = min(settings.focusMinutes, remaining)
                 if focusLen < minimumFocusMinutes { break }
 
                 sprints += 1
                 emit(.focus, start: cursor, minutes: focusLen, sprint: sprints)
                 cursor += focusLen
                 lastEnd = cursor
+                continuous += focusLen
 
                 if let every = settings.breakEverySprints, every > 0, (settings.breakMinutes ?? 0) > 0, sprints % every == 0 {
                     needLongBreak = true
@@ -182,6 +202,11 @@ enum FocusEngine {
                     emit(.rest, start: cursor, minutes: restLen, sprint: sprints)
                     cursor += restLen
                     lastEnd = cursor
+                    if restLen >= realBreakMinutes {
+                        continuous = 0
+                    } else {
+                        continuous += restLen
+                    }
                 }
             }
         }

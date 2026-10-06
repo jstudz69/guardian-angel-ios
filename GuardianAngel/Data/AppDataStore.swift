@@ -10,6 +10,8 @@ final class AppDataStore {
 
     private var userId: String?
     private var client: SupabaseClient?
+    private var pinnedCategories: [CustomCategory] = []
+    private var storedSubgoals: [String: [Subgoal]] = [:]
 
     func attach(client: SupabaseClient?, userId: String?) async {
         self.client = client
@@ -48,16 +50,27 @@ final class AppDataStore {
             let d = try await completions
             let g = try await goals
             let f = try await foods
+            var categories = c.map(\.model)
+            for pinned in pinnedCategories where !categories.contains(where: { $0.id == pinned.id }) {
+                categories.append(pinned)
+            }
+            let loadedGoals = g.map { row -> Goal in
+                var goal = row.model
+                if let saved = storedSubgoals[goal.id] {
+                    goal.subgoals = saved
+                }
+                return goal
+            }
 
             data = AppData(
                 journalEntries: j.map(\.model),
                 transactions: t.map(\.model),
-                customCategories: c.map(\.model),
+                customCategories: categories,
                 budgets: b.map(\.model),
                 habits: h.map(\.model),
                 activities: a.map(\.model),
                 dayCompletions: d.map(\.model),
-                goals: g.map(\.model),
+                goals: loadedGoals,
                 foodLogs: f.map(\.model),
                 categoryRules: data.categoryRules,
                 transactionOverrides: data.transactionOverrides,
@@ -166,29 +179,44 @@ final class AppDataStore {
         try? await writeBudget(budget, userId: userId, client: client)
     }
 
-    func addCustomCategory(label: String, id: String? = nil) async {
-        guard let client, let userId else { return }
+    @discardableResult
+    func addCustomCategory(label: String, id: String? = nil) async -> Bool {
         let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
-        if let existing = data.customCategories.first(where: { $0.label.caseInsensitiveCompare(trimmed) == .orderedSame }) {
-            _ = existing
-            return
+        guard !trimmed.isEmpty else { return false }
+        if data.customCategories.contains(where: { $0.label.caseInsensitiveCompare(trimmed) == .orderedSame }) {
+            lastError = "That category already exists."
+            return false
         }
         if SpendCategory.allCases.contains(where: { $0.label.caseInsensitiveCompare(trimmed) == .orderedSame || $0.rawValue.caseInsensitiveCompare(trimmed) == .orderedSame || $0.rawValue == id }) {
-            return
+            lastError = "That category already exists."
+            return false
         }
         let slug = (id?.isEmpty == false ? id! : slugify(trimmed))
         let unique = uniqueCategoryId(slug)
         let category = CustomCategory(id: unique, label: trimmed)
         data.customCategories.append(category)
+        if !pinnedCategories.contains(where: { $0.id == category.id }) {
+            pinnedCategories.append(category)
+        }
+        persistFinanceSettings()
+        guard let client, let userId else {
+            lastError = "Sign in to save categories on your account."
+            return true
+        }
         struct Write: Encodable {
             var user_id: String
             var id: String
             var label: String
         }
-        try? await client.from("custom_categories").upsert(
-            Write(user_id: userId, id: category.id, label: category.label)
-        ).execute()
+        do {
+            try await client.from("custom_categories").upsert(
+                Write(user_id: userId, id: category.id, label: category.label)
+            ).execute()
+            lastError = nil
+        } catch {
+            lastError = "Saved on this device. Account sync failed."
+        }
+        return true
     }
 
     func updateTransactionCategory(id: String, category: String) async {
@@ -221,6 +249,7 @@ final class AppDataStore {
         guard SpendCategory(rawValue: id) == nil else { return }
         guard data.customCategories.contains(where: { $0.id == id }) else { return }
         data.customCategories.removeAll { $0.id == id }
+        pinnedCategories.removeAll { $0.id == id }
         data.categoryRules.removeAll { $0.category == id }
         data.transactionOverrides = data.transactionOverrides.map {
             $0.category == id
@@ -542,6 +571,8 @@ final class AppDataStore {
         } else {
             data.goals.insert(goal, at: 0)
         }
+        storedSubgoals[goal.id] = goal.subgoals
+        persistFinanceSettings()
         struct Write: Encodable {
             var user_id: String
             var id: String
@@ -588,6 +619,7 @@ final class AppDataStore {
         let linkedHabits = data.habits.filter { $0.goalId == id }.map(\.id)
         data.goals.removeAll { $0.id == id }
         data.goalPlans.removeAll { $0.id == id }
+        storedSubgoals.removeValue(forKey: id)
         persistFinanceSettings()
         data.activities = data.activities.map { activity in
             guard activity.goalId == id else { return activity }
@@ -940,6 +972,8 @@ final class AppDataStore {
             var dismissedRecurring: [String]
             var weeklyCheckInWeekday: Int
             var goalPlans: [GoalPlan]
+            var customCategories: [CustomCategory]
+            var subgoals: [String: [Subgoal]]
         }
         let payload = Payload(
             rules: data.categoryRules,
@@ -947,7 +981,9 @@ final class AppDataStore {
             splits: data.transactionSplits,
             dismissedRecurring: data.dismissedRecurring,
             weeklyCheckInWeekday: data.weeklyCheckInWeekday,
-            goalPlans: data.goalPlans
+            goalPlans: data.goalPlans,
+            customCategories: pinnedCategories,
+            subgoals: storedSubgoals
         )
         guard let encoded = try? JSONEncoder().encode(payload) else { return }
         UserDefaults.standard.set(encoded, forKey: "ga.finance.\(userId)")
@@ -970,6 +1006,8 @@ final class AppDataStore {
             var dismissedRecurring: [String]?
             var weeklyCheckInWeekday: Int?
             var goalPlans: [GoalPlan]?
+            var customCategories: [CustomCategory]?
+            var subgoals: [String: [Subgoal]]?
         }
         let payload = try? JSONDecoder().decode(Payload.self, from: raw)
         data.categoryRules = payload?.rules ?? []
@@ -978,6 +1016,20 @@ final class AppDataStore {
         data.dismissedRecurring = payload?.dismissedRecurring ?? []
         data.weeklyCheckInWeekday = payload?.weeklyCheckInWeekday ?? 0
         data.goalPlans = payload?.goalPlans ?? []
+        pinnedCategories = payload?.customCategories ?? []
+        storedSubgoals = payload?.subgoals ?? [:]
+        for pinned in pinnedCategories where !data.customCategories.contains(where: { $0.id == pinned.id }) {
+            data.customCategories.append(pinned)
+        }
+        if !storedSubgoals.isEmpty {
+            data.goals = data.goals.map { goal in
+                var next = goal
+                if let saved = storedSubgoals[goal.id] {
+                    next.subgoals = saved
+                }
+                return next
+            }
+        }
     }
 
     private func persistAppliedPlans() {

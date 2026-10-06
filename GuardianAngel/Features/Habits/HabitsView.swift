@@ -14,6 +14,7 @@ struct HabitsView: View {
     @State private var editor: HabitsEditor?
     @State private var applyingPlan = false
     @State private var expandedGoalPlans: Set<String> = []
+    @State private var finishingActivities: Set<String> = []
 
     private enum Sub: String, CaseIterable {
         case myDay = "My Day"
@@ -427,6 +428,18 @@ struct HabitsView: View {
                                     .font(TypeScale.kicker)
                                     .foregroundStyle(Theme.faint)
                             }
+                            if !goal.subgoals.isEmpty {
+                                let finished = goal.subgoals.filter(\.done).count
+                                Text("\(finished)/\(goal.subgoals.count) subgoals")
+                                    .font(TypeScale.kicker)
+                                    .foregroundStyle(Theme.lime)
+                                ForEach(goal.subgoals.prefix(3)) { subgoal in
+                                    Text(subgoal.done ? "✓ \(subgoal.title)" : "· \(subgoal.title)")
+                                        .font(.system(size: 13))
+                                        .strikethrough(subgoal.done)
+                                        .foregroundStyle(subgoal.done ? Theme.faint : Theme.muted)
+                                }
+                            }
                         }
                         .padding(20)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -440,9 +453,7 @@ struct HabitsView: View {
                     .buttonStyle(.plain)
                     .contextMenu {
                         Button("Edit") { editor = .goal(goal) }
-                        Button("Ask coach for a plan") { askForGoalPlan(goal) }
                         if store.data.goalPlans.contains(where: { $0.id == goal.id }) {
-                            Button("Recreate plan") { askForGoalPlan(goal) }
                             Button("Delete plan", role: .destructive) { store.deleteGoalPlan(goalId: goal.id) }
                         }
                         Button("Delete goal", role: .destructive) {
@@ -482,12 +493,13 @@ struct HabitsView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
 
+    @ViewBuilder
     private func goalPlanBlock(_ goal: Goal) -> some View {
         let plan = store.data.goalPlans.first { $0.id == goal.id }
         let open = expandedGoalPlans.contains(goal.id)
         let today = dateKey()
-        return VStack(alignment: .leading, spacing: 10) {
-            if let plan {
+        if let plan {
+            VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                     Button {
                         toggleGoalPlan(goal.id)
@@ -503,9 +515,6 @@ struct HabitsView: View {
                     }
                     .buttonStyle(.plain)
                     if open {
-                        Button("Recreate") { askForGoalPlan(goal) }
-                            .font(TypeScale.kicker)
-                            .foregroundStyle(Theme.lime)
                         Button("Delete") { store.deleteGoalPlan(goalId: goal.id) }
                             .font(TypeScale.kicker)
                             .foregroundStyle(Theme.coral)
@@ -538,14 +547,10 @@ struct HabitsView: View {
                         .buttonStyle(.plain)
                     }
                 }
-            } else {
-                NightAction(label: "Ask coach for a plan") {
-                    askForGoalPlan(goal)
-                }
             }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 16)
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 16)
     }
 
     private func toggleGoalPlan(_ goalId: String) {
@@ -556,10 +561,6 @@ struct HabitsView: View {
                 expandedGoalPlans.insert(goalId)
             }
         }
-    }
-
-    private func askForGoalPlan(_ goal: Goal) {
-        store.recreateGoalPlan(for: goal)
     }
 
     private func goalPlanStepRow(goalId: String, step: GoalPlanStep, current: Bool, compact: Bool = false) -> some View {
@@ -661,10 +662,10 @@ struct HabitsView: View {
     }
 
     private func activityRow(_ activity: ActivityItem) -> some View {
-        let done = isActivityCompleted(activity, in: store.data)
+        let done = isActivityCompleted(activity, in: store.data) || finishingActivities.contains(activity.id)
         return HStack(alignment: .top, spacing: 12) {
             Button {
-                Task { await store.toggleActivityComplete(activity) }
+                markActivity(activity)
             } label: {
                 checkmark(done)
             }
@@ -728,6 +729,7 @@ struct HabitsView: View {
             searchBar {
                 editor = .routine(nil)
             }
+            sleepSection
 
             if filtered.isEmpty {
                 Button {
@@ -878,7 +880,7 @@ struct HabitsView: View {
             }
             ForEach(days, id: \.self) { day in
                 let on = day == selectedDate
-                let hasEvents = calendar.events.contains { $0.localDayKey == day }
+                let scheduled = dayIsScheduled(day)
                 Button {
                     selectedDate = day
                 } label: {
@@ -889,10 +891,10 @@ struct HabitsView: View {
                         Text(day.suffix(2))
                             .font(.system(size: 15, weight: on ? .medium : .regular))
                         Circle()
-                            .fill(hasEvents ? (on ? Theme.bg : Theme.lime) : Color.clear)
+                            .fill(scheduled ? (on ? Theme.bg : Theme.lime) : Color.clear)
                             .frame(width: 4, height: 4)
                     }
-                    .foregroundStyle(on ? Theme.bg : Theme.faint)
+                    .foregroundStyle(on ? Theme.bg : (scheduled ? Theme.lime : Theme.faint))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
                     .background(on ? Theme.lime : Color.clear)
@@ -906,6 +908,155 @@ struct HabitsView: View {
             }
         }
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+    }
+
+    private func markActivity(_ activity: ActivityItem) {
+        if finishingActivities.contains(activity.id) { return }
+        if isActivityCompleted(activity, in: store.data) {
+            Task { await store.toggleActivityComplete(activity) }
+            return
+        }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            finishingActivities.insert(activity.id)
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(700))
+            await store.toggleActivityComplete(activity)
+            finishingActivities.remove(activity.id)
+        }
+    }
+
+    private var sleepSection: some View {
+        let wake = store.data.habits.first { ScheduleLayout.isWakeTitle($0.name) }
+        let bed = store.data.habits.first { ScheduleLayout.isSleepTitle($0.name) }
+        let inBed = minutesInBed(bed: bed?.time, wake: wake?.time)
+        return VStack(alignment: .leading, spacing: 14) {
+            NightKicker(text: "Sleep", color: Theme.ice)
+            Text("Wake up and bedtime anchor the rest of the day.")
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.muted)
+            HStack(alignment: .top, spacing: 8) {
+                sleepClock(title: "Wake up", wake: true, habit: wake, color: wake == nil ? Theme.lime : wakeTint(inBed))
+                VStack(spacing: 4) {
+                    Text(inBed.map { formatDurationMinutes($0) } ?? "—")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(Theme.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Text("in bed")
+                        .font(TypeScale.kicker)
+                        .foregroundStyle(Theme.dim)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 10)
+                sleepClock(title: "Bedtime", wake: false, habit: bed, color: Theme.ice)
+            }
+        }
+        .padding(20)
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+    }
+
+    private func sleepClock(title: String, wake: Bool, habit: Habit?, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(TypeScale.kicker)
+                .foregroundStyle(Theme.dim)
+            Text(clockLabel(habit?.time))
+                .font(.system(size: 28, weight: .medium))
+                .foregroundStyle(color)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+            if habit == nil {
+                Button("Set") {
+                    let date = Calendar.current.date(from: DateComponents(hour: wake ? 7 : 22, minute: wake ? 0 : 30)) ?? Date()
+                    let created = sleepHabit(wake: wake, time: date)
+                    Task { await store.upsertHabit(created) }
+                }
+                .font(TypeScale.kicker)
+                .foregroundStyle(Theme.bg)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Theme.lime)
+                .buttonStyle(.plain)
+            } else {
+                DatePicker(
+                    title,
+                    selection: Binding(
+                        get: { dateFromClock(habit?.time, fallbackHour: wake ? 7 : 22, fallbackMinute: wake ? 0 : 30) },
+                        set: { newValue in
+                            let next = sleepHabit(wake: wake, time: newValue)
+                            Task { await store.upsertHabit(next) }
+                        }
+                    ),
+                    displayedComponents: .hourAndMinute
+                )
+                .labelsHidden()
+                .colorScheme(.dark)
+                .tint(wake ? Theme.lime : Theme.ice)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func clockLabel(_ clock: String?) -> String {
+        guard let minute = minutesFromClock(clock) else { return "—" }
+        return formatClockLabel(minute)
+    }
+
+    private func minutesInBed(bed: String?, wake: String?) -> Int? {
+        guard let bed = minutesFromClock(bed), let wake = minutesFromClock(wake) else { return nil }
+        var span = wake - bed
+        if span <= 0 { span += 24 * 60 }
+        return span
+    }
+
+    private func wakeTint(_ minutes: Int?) -> Color {
+        guard let minutes, minutes < 6 * 60 else { return Theme.lime }
+        return Theme.amber
+    }
+
+    private func sleepHabit(wake: Bool, time: Date) -> Habit {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "HH:mm"
+        let clock = formatter.string(from: time)
+        if var habit = store.data.habits.first(where: { wake ? ScheduleLayout.isWakeTitle($0.name) : ScheduleLayout.isSleepTitle($0.name) }) {
+            habit.time = clock
+            habit.period = wake ? DayPeriod.morning.rawValue : DayPeriod.evening.rawValue
+            if habit.durationMinutes == nil { habit.durationMinutes = 15 }
+            if habit.repeat == .none { habit.repeat = .daily }
+            return habit
+        }
+        return Habit(
+            id: newId(),
+            name: wake ? "Wake up" : "Go to sleep",
+            type: .positive,
+            note: nil,
+            repeat: .daily,
+            repeatWeekday: nil,
+            repeatWeekdays: [],
+            time: clock,
+            durationMinutes: 15,
+            period: wake ? DayPeriod.morning.rawValue : DayPeriod.evening.rawValue,
+            location: nil,
+            createdAt: ISO8601DateFormatter().string(from: Date())
+        )
+    }
+
+    private func dateFromClock(_ clock: String?, fallbackHour: Int, fallbackMinute: Int) -> Date {
+        let fallback = Calendar.current.date(from: DateComponents(hour: fallbackHour, minute: fallbackMinute)) ?? Date()
+        guard let minutes = minutesFromClock(clock) else { return fallback }
+        return Calendar.current.date(from: DateComponents(hour: minutes / 60, minute: minutes % 60)) ?? fallback
+    }
+
+    private func dayIsScheduled(_ day: String) -> Bool {
+        if calendar.events.contains(where: { $0.localDayKey == day }) { return true }
+        let items = buildMyDayItems(
+            from: store.data,
+            date: day,
+            plan: store.appliedPlans[day],
+            events: calendar.events
+        )
+        return items.contains { $0.kind != "sleep" && $0.kind != "relaxation" }
     }
 
     private func checkmark(_ done: Bool) -> some View {

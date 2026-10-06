@@ -20,7 +20,10 @@ struct DayTimelineView: View {
                 GeometryReader { geo in
                     ZStack(alignment: .topLeading) {
                         hourGrid(range: range, height: height)
-                        ForEach(timed) { block in
+                        ForEach(timed.filter { !$0.item.completable }) { block in
+                            timelineBlock(block, range: range, totalWidth: geo.size.width)
+                        }
+                        ForEach(timed.filter(\.item.completable)) { block in
                             timelineBlock(block, range: range, totalWidth: geo.size.width)
                         }
                         if date == dateKey() {
@@ -55,9 +58,32 @@ struct DayTimelineView: View {
         .frame(height: height, alignment: .top)
     }
 
+    @ViewBuilder
     private func timelineBlock(_ block: LaidOutBlock, range: (start: Int, end: Int), totalWidth: CGFloat) -> some View {
         let y = CGFloat(block.start - range.start) * pointsPerMinute
-        let height = max(block.item.kind == "rest" ? 8 : 22, CGFloat(block.end - block.start) * pointsPerMinute - 1)
+        if block.item.kind == "sleep" {
+            let height = max(14, CGFloat(block.end - block.start) * pointsPerMinute - 1)
+            ZStack(alignment: .topLeading) {
+                Rectangle()
+                    .fill(Theme.ice.opacity(0.16))
+                Text("Asleep")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(Theme.ice)
+                    .padding(.leading, gutter + 8)
+                    .padding(.top, 6)
+            }
+            .frame(width: totalWidth, height: height, alignment: .topLeading)
+            .position(x: totalWidth / 2, y: y + height / 2)
+            .allowsHitTesting(false)
+        } else {
+            taskBlock(block, y: y, totalWidth: totalWidth)
+        }
+    }
+
+    private func taskBlock(_ block: LaidOutBlock, y: CGFloat, totalWidth: CGFloat) -> some View {
+        let filler = block.item.kind == "relaxation"
+        let minimum: CGFloat = block.item.kind == "rest" ? 8 : (filler ? 14 : 22)
+        let height = max(minimum, CGFloat(block.end - block.start) * pointsPerMinute - 1)
         let color = tint(block.item)
         let usable = max(0, totalWidth - gutter)
         let width = usable / CGFloat(max(block.columns, 1)) - (block.columns > 1 ? 4 : 0)
@@ -69,7 +95,7 @@ struct DayTimelineView: View {
                 .frame(width: 3)
             VStack(alignment: .leading, spacing: 2) {
                 Text(block.item.title)
-                    .font(.system(size: block.item.kind == "rest" ? 11 : 13, weight: .medium))
+                    .font(.system(size: block.item.kind == "rest" || filler ? 12 : 13, weight: .medium))
                     .foregroundStyle(block.item.completed ? Theme.faint : Theme.text)
                     .strikethrough(block.item.completed)
                     .lineLimit(2)
@@ -101,8 +127,9 @@ struct DayTimelineView: View {
         }
         .frame(width: max(36, width), height: height, alignment: .topLeading)
         .background(color.opacity(block.item.completed ? 0.06 : 0.14))
-        .offset(x: x, y: y)
+        .contentShape(Rectangle())
 
+        let blockWidth = max(36, width)
         return Group {
             if block.item.completable {
                 Button {
@@ -112,9 +139,12 @@ struct DayTimelineView: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                row
+                row.allowsHitTesting(false)
             }
         }
+        .frame(width: blockWidth, height: height, alignment: .topLeading)
+        .position(x: x + blockWidth / 2, y: y + height / 2)
+        .zIndex(block.item.completable ? 1 : 0)
     }
 
     @ViewBuilder
@@ -146,6 +176,8 @@ struct DayTimelineView: View {
             }
         case "rest": parts.append("Rest")
         case "break": parts.append("Break")
+        case "sleep": parts.append("Sleep")
+        case "relaxation": parts.append("Open")
         case "calendar": parts.append("Calendar")
         case "activity": parts.append("ToDo")
         case "plan": parts.append("Plan")
@@ -158,15 +190,24 @@ struct DayTimelineView: View {
 
     private func tint(_ item: DayItem) -> Color {
         switch item.kind {
+        case "sleep", "break": return Theme.ice
+        case "rest", "relaxation": return Theme.amber
+        case "plan": return isGoalWorkTitle(item.title) ? Theme.lime : Theme.amber
         case "focus": return Theme.lime
-        case "rest": return Theme.amber
-        case "break": return Theme.ice
-        case "plan": return Theme.amber
-        case "activity": return Theme.text.opacity(0.7)
+        case "activity": return item.goalId == nil ? Theme.text.opacity(0.7) : Theme.lime
         case "calendar":
             return Color(hex: events.first { $0.id == item.id }?.backgroundColor) ?? Theme.ice
         default: return Theme.lime
         }
+    }
+
+    private func isGoalWorkTitle(_ title: String) -> Bool {
+        let name = title.lowercased()
+        return name == "deep work"
+            || name == "work on"
+            || name.hasPrefix("work on ")
+            || name == "more time on"
+            || name.hasPrefix("more time on ")
     }
 
     private func hourRange(_ blocks: [LaidOutBlock]) -> (start: Int, end: Int) {
@@ -180,7 +221,8 @@ struct DayTimelineView: View {
     private func laidOut(_ items: [DayItem]) -> [LaidOutBlock] {
         let raw: [LaidOutBlock] = items.compactMap { item in
             guard let start = minutesFromClock(item.time) else { return nil }
-            let minutes = max(item.kind == "rest" ? 3 : 10, item.durationMinutes ?? 30)
+            let floor = item.kind == "rest" ? 3 : (item.kind == "sleep" || item.kind == "relaxation" ? 1 : 10)
+            let minutes = max(floor, item.durationMinutes ?? 30)
             return LaidOutBlock(item: item, start: start, end: start + minutes, column: 0, columns: 1)
         }
         .sorted { $0.start < $1.start || ($0.start == $1.start && $0.end > $1.end) }

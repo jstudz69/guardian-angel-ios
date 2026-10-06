@@ -1,0 +1,347 @@
+import Foundation
+
+let day = "2026-10-01"
+var failures: [String] = []
+
+func fail(_ message: String) {
+    failures.append(message)
+}
+
+func habit(
+    _ id: String,
+    _ name: String,
+    time: String? = nil,
+    period: String? = nil,
+    minutes: Int? = 30,
+    priority: TaskPriority = .medium,
+    note: String? = nil
+) -> Habit {
+    Habit(
+        id: id,
+        name: name,
+        type: .positive,
+        note: note,
+        repeat: .daily,
+        repeatWeekday: nil,
+        repeatWeekdays: [],
+        time: time,
+        durationMinutes: minutes,
+        period: period,
+        location: nil,
+        createdAt: nil,
+        priority: priority
+    )
+}
+
+func activity(
+    _ id: String,
+    _ title: String,
+    period: String?,
+    bucket: String = "scheduled",
+    minutes: Int? = 30
+) -> ActivityItem {
+    ActivityItem(
+        id: id,
+        title: title,
+        note: nil,
+        dueDate: day,
+        repeat: .none,
+        repeatWeekday: nil,
+        repeatWeekdays: [],
+        time: nil,
+        durationMinutes: minutes,
+        period: period,
+        location: nil,
+        bucket: bucket,
+        createdAt: day
+    )
+}
+
+func items(_ habits: [Habit], activities: [ActivityItem] = []) -> [DayItem] {
+    var data = AppData()
+    data.habits = habits
+    data.activities = activities
+    return buildMyDayItems(from: data, date: day)
+}
+
+func span(_ item: DayItem) -> (Int, Int)? {
+    guard let start = minutesFromClock(item.time) else { return nil }
+    return (start, start + (item.durationMinutes ?? 0))
+}
+
+func dump(_ rows: [DayItem]) -> String {
+    rows.map { item in
+        let clock = item.time ?? "—"
+        let length = item.durationMinutes.map(String.init) ?? "?"
+        return "\(clock) \(length)m \(item.title) [\(item.kind)]"
+    }.joined(separator: "\n")
+}
+
+func assertNoGaps(_ rows: [DayItem], from start: Int, to end: Int, label: String) {
+    var cursor = start
+    let spans = rows.compactMap(span).sorted { $0.0 < $1.0 }
+    for item in spans {
+        if item.0 > cursor {
+            fail("\(label) gap \(clockFromMinutes(cursor))–\(clockFromMinutes(item.0))\n\(dump(rows))")
+            return
+        }
+        cursor = max(cursor, item.1)
+    }
+    if cursor < end {
+        fail("\(label) gap \(clockFromMinutes(cursor))–\(clockFromMinutes(end))\n\(dump(rows))")
+    }
+}
+
+func require(_ rows: [DayItem], title: String, at minute: Int, minutes: Int, label: String) {
+    guard let match = rows.first(where: { $0.title == title && minutesFromClock($0.time) == minute && $0.durationMinutes == minutes }) else {
+        fail("\(label) missing \(title) at \(clockFromMinutes(minute)) for \(minutes)m\n\(dump(rows))")
+        return
+    }
+    if title == ScheduleLayout.relaxationTitle || title == ScheduleLayout.sleepTitle {
+        if match.completable { fail("\(label) \(title) should not be completable") }
+    }
+}
+
+func testAfternoonIsPlaced() {
+    let rows = items([habit("lift", "Lift", period: "afternoon", minutes: 45)])
+    require(rows, title: "Lift", at: 12 * 60, minutes: 45, label: "afternoon")
+    require(rows, title: ScheduleLayout.relaxationTitle, at: 6 * 60, minutes: 6 * 60, label: "afternoon open morning")
+    require(rows, title: ScheduleLayout.relaxationTitle, at: 12 * 60 + 45, minutes: 22 * 60 - (12 * 60 + 45), label: "afternoon open rest")
+    if rows.contains(where: { $0.title == ScheduleLayout.sleepTitle }) {
+        fail("afternoon day should not invent sleep")
+    }
+    assertNoGaps(rows, from: 6 * 60, to: 22 * 60, label: "afternoon")
+    let progress = dayProgress(from: rows)
+    if progress.total != 1 || progress.done != 0 {
+        fail("afternoon progress \(progress) should be 0/1")
+    }
+}
+
+func testSpecificTimeStays() {
+    let rows = items([
+        habit("call", "Call", time: "15:30", period: "afternoon", minutes: 30),
+        habit("lift", "Lift", period: "afternoon", minutes: 45)
+    ])
+    require(rows, title: "Call", at: 15 * 60 + 30, minutes: 30, label: "fixed")
+    require(rows, title: "Lift", at: 12 * 60, minutes: 45, label: "fixed")
+    assertNoGaps(rows, from: 6 * 60, to: 22 * 60, label: "fixed")
+}
+
+func testAfternoonAvoidsBusyBlock() {
+    let rows = items([
+        habit("block", "Meeting", time: "12:00", minutes: 60),
+        habit("walk", "Walk", period: "afternoon", minutes: 30)
+    ])
+    require(rows, title: "Walk", at: 13 * 60, minutes: 30, label: "busy")
+    assertNoGaps(rows, from: 6 * 60, to: 22 * 60, label: "busy")
+}
+
+func testAfternoonSpillsAfterFullWindow() {
+    let rows = items([
+        habit("block", "Meeting", time: "12:00", minutes: 300),
+        habit("walk", "Walk", period: "afternoon", minutes: 30)
+    ])
+    require(rows, title: "Walk", at: 17 * 60, minutes: 30, label: "spill")
+}
+
+func testPriorityOrdersAfternoon() {
+    let rows = items([
+        habit("later", "Later", period: "afternoon", minutes: 60, priority: .low),
+        habit("now", "Important", period: "afternoon", minutes: 60, priority: .high)
+    ])
+    require(rows, title: "Important", at: 12 * 60, minutes: 60, label: "priority")
+    require(rows, title: "Later", at: 13 * 60, minutes: 60, label: "priority")
+}
+
+func testSleepAndWakeFill() {
+    let rows = items([
+        habit("wake", "Wake up", time: "07:00", minutes: 15),
+        habit("bed", "Go to sleep", time: "22:30", minutes: 15),
+        habit("mail", "Email", time: "09:00", minutes: 30),
+        habit("work", "Deep work", period: "afternoon", minutes: 60)
+    ])
+    require(rows, title: "sleep", at: 0, minutes: 7 * 60, label: "sleep morning")
+    require(rows, title: "Wake up", at: 7 * 60, minutes: 15, label: "sleep")
+    require(rows, title: ScheduleLayout.relaxationTitle, at: 7 * 60 + 15, minutes: 9 * 60 - (7 * 60 + 15), label: "sleep")
+    require(rows, title: "Email", at: 9 * 60, minutes: 30, label: "sleep")
+    require(rows, title: "Deep work", at: 12 * 60, minutes: 60, label: "sleep")
+    require(rows, title: ScheduleLayout.relaxationTitle, at: 13 * 60, minutes: 22 * 60 + 30 - 13 * 60, label: "sleep evening")
+    require(rows, title: "Go to sleep", at: 22 * 60 + 30, minutes: 15, label: "sleep")
+    require(rows, title: "sleep", at: 22 * 60 + 45, minutes: 24 * 60 - (22 * 60 + 45), label: "sleep night")
+    assertNoGaps(rows, from: 0, to: 24 * 60, label: "full day")
+    let progress = dayProgress(from: rows)
+    if progress.total != 4 {
+        fail("sleep day progress total \(progress.total) expected 4\n\(dump(rows))")
+    }
+}
+
+func testUntimedSleepAnchors() {
+    let rows = items([
+        habit("wake", "Wake up", period: "morning", minutes: 15),
+        habit("bed", "Go to sleep", period: "evening", minutes: 15),
+        habit("read", "Read", period: "evening", minutes: 30),
+        habit("lift", "Lift", period: "afternoon", minutes: 45),
+        habit("stretch", "Stretch", period: "morning", minutes: 20)
+    ])
+    require(rows, title: "Wake up", at: 7 * 60, minutes: 15, label: "anchors")
+    require(rows, title: "Stretch", at: 7 * 60 + 15, minutes: 20, label: "anchors")
+    require(rows, title: "Go to sleep", at: 22 * 60 + 30, minutes: 15, label: "anchors")
+    require(rows, title: "Read", at: 17 * 60, minutes: 30, label: "anchors")
+    require(rows, title: "Lift", at: 12 * 60, minutes: 45, label: "anchors")
+    require(rows, title: "sleep", at: 0, minutes: 7 * 60, label: "anchors")
+    assertNoGaps(rows, from: 0, to: 24 * 60, label: "anchors")
+}
+
+func testEmptyDayIsRelaxation() {
+    let rows = items([])
+    require(rows, title: ScheduleLayout.relaxationTitle, at: 6 * 60, minutes: 16 * 60, label: "empty")
+    if rows.count != 1 { fail("empty day should be one block\n\(dump(rows))") }
+    let progress = dayProgress(from: rows)
+    if progress.total != 0 { fail("empty day should not count as habits") }
+}
+
+func testAfternoonActivityAndSomeday() {
+    let rows = items(
+        [],
+        activities: [
+            activity("errand", "Errand", period: "afternoon"),
+            activity("later", "Someday thing", period: "afternoon", bucket: "someday")
+        ]
+    )
+    require(rows, title: "Errand", at: 12 * 60, minutes: 30, label: "activity")
+    if rows.contains(where: { $0.title == "Someday thing" }) {
+        fail("someday activity was scheduled")
+    }
+    assertNoGaps(rows, from: 6 * 60, to: 22 * 60, label: "activity")
+}
+
+func testScheduleRangeFormat() {
+    let label = formatScheduleRange(start: "07:00", minutes: 15)
+    if label != "7:00 AM–7:15 AM" {
+        fail("range formatted as \(label)")
+    }
+    if formatScheduleRange(start: nil, minutes: 30) != "Anytime" {
+        fail("missing clock should read Anytime")
+    }
+    if formatClockLabel(22 * 60 + 30) != "10:30 PM" {
+        fail("evening clock \(formatClockLabel(22 * 60 + 30))")
+    }
+}
+
+func testAfternoonFocus() {
+    let rows = items([
+        habit("focus", "Writing", period: "afternoon", minutes: 60, note: FocusSettings.pomodoro.marker)
+    ])
+    guard let first = rows.filter({ $0.kind == "focus" }).min(by: { ($0.time ?? "") < ($1.time ?? "") }) else {
+        fail("focus sprints missing\n\(dump(rows))")
+        return
+    }
+    if minutesFromClock(first.time) != 12 * 60 {
+        fail("focus should start at noon, got \(first.time ?? "nil")\n\(dump(rows))")
+    }
+    if rows.contains(where: { $0.kind == "break" }) {
+        fail("60-minute pomodoro should not insert a long break\n\(dump(rows))")
+    }
+    assertNoGaps(rows, from: 6 * 60, to: 22 * 60, label: "focus")
+}
+
+func testLongFocusInsertsBreak() {
+    let rows = items([
+        habit("focus", "Writing", period: "afternoon", minutes: 180, note: FocusSettings.pomodoro.marker)
+    ])
+    let blocks = rows
+        .filter { $0.kind == "focus" || $0.kind == "rest" || $0.kind == "break" }
+        .sorted { ($0.time ?? "") < ($1.time ?? "") }
+    var load = 0
+    var sawLongBreak = false
+    for block in blocks {
+        let minutes = block.durationMinutes ?? 0
+        if block.kind == "break" || (block.kind == "rest" && minutes >= 15) {
+            if minutes >= 15 { sawLongBreak = true }
+            load = 0
+            continue
+        }
+        load += minutes
+        if load > 120 {
+            fail("focus plus short rest reached \(load) before a long break\n\(dump(rows))")
+            return
+        }
+    }
+    if !sawLongBreak {
+        fail("pomodoro longer than 120 minutes should insert a long break\n\(dump(rows))")
+    }
+    assertNoGaps(rows, from: 6 * 60, to: 22 * 60, label: "long focus")
+}
+
+func testLinkedGoalSkipsExtraBlock() async {
+    var data = AppData()
+    data.goals = [Goal(id: "piano", title: "Piano", currentValue: 0, targetValue: nil, completed: false)]
+    var routine = habit("practice", "Practice", time: "09:00", minutes: 30)
+    routine.goalId = "piano"
+    data.habits = [routine]
+    let plan = await DayPlanEngine.build(intensity: "ambitious", date: day, data: data, events: [], health: nil)
+    if plan.blocks.contains(where: { $0.title.hasPrefix("Work on ") || $0.title.hasPrefix("More time on ") }) {
+        fail("linked routine should cover the goal\n\(plan.blocks.map(\.title).joined(separator: ", "))")
+    }
+}
+
+func testUncoveredGoalGetsOneBlock() async {
+    var data = AppData()
+    data.goals = [Goal(id: "piano", title: "Piano", currentValue: 0, targetValue: nil, completed: false)]
+    var later = activity("later", "Piano", period: "afternoon", bucket: "someday")
+    later.goalId = "piano"
+    data.activities = [later]
+    let plan = await DayPlanEngine.build(intensity: "balanced", date: day, data: data, events: [], health: nil)
+    let goals = plan.blocks.filter { $0.title.hasPrefix("Work on ") || $0.title.hasPrefix("More time on ") }
+    if goals.map(\.title) != ["Work on Piano"] {
+        fail("uncovered goal should get one Work on block, got \(goals.map(\.title))")
+    }
+}
+
+func testGoalBlockSeparatesFromLongWork() async {
+    var data = AppData()
+    data.goals = [Goal(id: "piano", title: "Piano", currentValue: 0, targetValue: nil, completed: false)]
+    data.habits = [habit("writing", "Writing", time: "16:00", minutes: 120)]
+    let plan = await DayPlanEngine.build(intensity: "balanced", date: day, data: data, events: [], health: nil)
+    guard let block = plan.blocks.first(where: { $0.title == "Work on Piano" }) else {
+        fail("missing Work on Piano\n\(plan.blocks.map { "\($0.time) \($0.title)" }.joined(separator: "\n"))")
+        return
+    }
+    let start = minutesFromClock(block.time) ?? -1
+    let workEnd = 18 * 60
+    if start >= workEnd, start - workEnd < 15 {
+        fail("goal block sits flush against two hours of work at \(block.time)")
+    }
+}
+
+@main
+struct ScheduleCheckMain {
+    static func main() async {
+        testAfternoonIsPlaced()
+        testSpecificTimeStays()
+        testAfternoonAvoidsBusyBlock()
+        testAfternoonSpillsAfterFullWindow()
+        testPriorityOrdersAfternoon()
+        testSleepAndWakeFill()
+        testUntimedSleepAnchors()
+        testEmptyDayIsRelaxation()
+        testAfternoonActivityAndSomeday()
+        testScheduleRangeFormat()
+        testAfternoonFocus()
+        testLongFocusInsertsBreak()
+        await testLinkedGoalSkipsExtraBlock()
+        await testUncoveredGoalGetsOneBlock()
+        await testGoalBlockSeparatesFromLongWork()
+
+        if failures.isEmpty {
+            print("schedule checks passed")
+        } else {
+            print("\(failures.count) schedule check(s) failed")
+            for failure in failures {
+                print("---")
+                print(failure)
+            }
+            exit(1)
+        }
+    }
+}

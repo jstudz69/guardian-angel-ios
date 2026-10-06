@@ -38,6 +38,7 @@
 		8B45FB6DA0E4DC7D6B6699D6 /* AgentChatStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65D88041144E938570396755 /* AgentChatStore.swift */; };
 		8D63B6AFF9CD7E6C7F36F1D6 /* CalendarStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 934DA73F4550446D2CC89EB2 /* CalendarStore.swift */; };
 		91884DFA4965D512CA54BBA7 /* DayPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0553F5683EAF8E3B4EEB736D /* DayPlan.swift */; };
+		F1B62A03D84E59C7A0B36F14 /* ScheduleLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = A8C41D2E6F905B73C4D18E29 /* ScheduleLayout.swift */; };
 		2E84B1D90C7A4F338B16E2A0 /* HabitNotificationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C91F0A82B4E6D119A07C5E1 /* HabitNotificationStore.swift */; };
 		A17A6E31011C344742C6EFCB /* HabitsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2F77B899DC6C994B1614C82 /* HabitsView.swift */; };
 		BA96F8E1AD760EAF7867DC56 /* GuardianAngelApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAF434B47941CA7943D1E9EF /* GuardianAngelApp.swift */; };
@@ -52,6 +53,7 @@
 
 /* Begin PBXFileReference section */
 		0553F5683EAF8E3B4EEB736D /* DayPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayPlan.swift; sourceTree = "<group>"; };
+		A8C41D2E6F905B73C4D18E29 /* ScheduleLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleLayout.swift; sourceTree = "<group>"; };
 		B4C90E17A2D65F38C1E70A55 /* DayTimelineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayTimelineView.swift; sourceTree = "<group>"; };
 		C8E3A17B4D90F26A1B55C044 /* RoutineEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutineEditor.swift; sourceTree = "<group>"; };
 		D4F81C2A9E3B47C0B1A25D90 /* ActivityEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityEditor.swift; sourceTree = "<group>"; };
@@ -225,6 +227,7 @@
 				5F17364564AD671D9C4E6071 /* CoachContext.swift */,
 				0553F5683EAF8E3B4EEB736D /* DayPlan.swift */,
 				6E8A1C4B9D203F57A1B48C90 /* FocusEngine.swift */,
+				A8C41D2E6F905B73C4D18E29 /* ScheduleLayout.swift */,
 				3C91F0A82B4E6D119A07C5E1 /* HabitNotificationStore.swift */,
 				E0534563549BB441A20B81A8 /* HealthKitSync.swift */,
 				9042F69F11575993B973CFED /* HealthMetricsStore.swift */,
@@ -381,6 +384,7 @@
 				8D63B6AFF9CD7E6C7F36F1D6 /* CalendarStore.swift in Sources */,
 				5B1ADF9001F9946A8080C865 /* CoachContext.swift in Sources */,
 				91884DFA4965D512CA54BBA7 /* DayPlan.swift in Sources */,
+				F1B62A03D84E59C7A0B36F14 /* ScheduleLayout.swift in Sources */,
 				8A1F6D43E9C27B50A4D18F22 /* DayTimelineView.swift in Sources */,
 				1D9F70A2E8C46B31A7F15D90 /* RoutineEditor.swift in Sources */,
 				7A2E91C04F8B36D1A9C45E12 /* ActivityEditor.swift in Sources */,

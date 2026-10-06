@@ -158,30 +158,41 @@ struct HomeView: View {
                                 .font(.system(size: 15))
                                 .foregroundStyle(Theme.muted)
                         } else {
-                            ForEach(schedule) { item in
-                                Button { onOpenTab(.habits) } label: {
-                                    HStack(spacing: 10) {
-                                        Circle()
-                                            .fill(dayDot(item))
-                                            .frame(width: 7, height: 7)
-                                        Text(dayTime(item))
-                                            .font(TypeScale.kicker)
-                                            .foregroundStyle(Theme.dim)
-                                            .frame(width: 88, alignment: .leading)
-                                        VStack(alignment: .leading, spacing: 2) {
-                                            Text(item.title)
-                                                .font(.system(size: 15))
-                                                .foregroundStyle(item.completed ? Theme.faint : Theme.text)
-                                                .strikethrough(item.completed)
-                                                .lineLimit(1)
-                                            Text(daySubtitle(item))
-                                                .font(TypeScale.kicker)
-                                                .foregroundStyle(Theme.quiet)
+                            ForEach(scheduleGroups(schedule)) { group in
+                                NightKicker(text: group.title)
+                                    .padding(.top, 6)
+                                ForEach(group.items) { item in
+                                    Button { onOpenTab(.habits) } label: {
+                                        if item.kind == "sleep" || item.kind == "relaxation" {
+                                            Text(spanLine(item))
+                                                .font(.system(size: 14))
+                                                .foregroundStyle(Theme.muted)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .padding(.vertical, 2)
+                                        } else {
+                                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                                Text(clockGutter(item))
+                                                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                                    .foregroundStyle(Theme.dim)
+                                                    .frame(width: 84, alignment: .leading)
+                                                Circle()
+                                                    .fill(dayDot(item))
+                                                    .frame(width: 7, height: 7)
+                                                    .padding(.bottom, 1)
+                                                Text(item.title)
+                                                    .font(.system(size: 15))
+                                                    .foregroundStyle(item.completed ? Theme.faint : Theme.text)
+                                                    .strikethrough(item.completed)
+                                                    .lineLimit(1)
+                                                Spacer(minLength: 8)
+                                                Text(formatDurationMinutes(item.durationMinutes))
+                                                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                                    .foregroundStyle(Theme.quiet)
+                                            }
                                         }
-                                        Spacer()
                                     }
+                                    .buttonStyle(.plain)
                                 }
-                                .buttonStyle(.plain)
                             }
                         }
                     }
@@ -286,38 +297,78 @@ struct HomeView: View {
         return "Log habits, spending, and a journal entry so Guardian can connect the dots."
     }
 
-    private func dayTime(_ item: DayItem) -> String {
-        if let time = item.time, !time.isEmpty { return time }
-        if item.kind == "calendar" { return "All day" }
-        return "Anytime"
+    private func scheduleGroups(_ items: [DayItem]) -> [HomeScheduleGroup] {
+        var groups: [HomeScheduleGroup] = []
+        for item in items {
+            let title = scheduleBucket(item)
+            if let index = groups.indices.last, groups[index].title == title {
+                groups[index].items.append(item)
+            } else {
+                groups.append(HomeScheduleGroup(id: "\(title)-\(item.id)", title: title, items: [item]))
+            }
+        }
+        return groups
     }
 
-    private func daySubtitle(_ item: DayItem) -> String {
-        var parts = [dayKind(item.kind)]
-        if item.kind == "calendar", let name = calendar.events.first(where: { $0.id == item.id })?.calendarName, !name.isEmpty {
-            parts.append(name)
-        } else if let location = item.location, !location.isEmpty {
-            parts.append(location)
-        }
-        return parts.joined(separator: " · ")
+    private func scheduleBucket(_ item: DayItem) -> String {
+        guard let start = minutesFromClock(item.time) else { return "Anytime" }
+        let hour = start / 60
+        if hour < 5 || hour >= 22 { return "Night" }
+        if hour < 12 { return "Morning" }
+        if hour < 17 { return "Afternoon" }
+        return "Evening"
     }
 
-    private func dayKind(_ kind: String) -> String {
-        switch kind {
-        case "activity": "ToDo"
-        case "plan": "Plan"
-        case "calendar": "Calendar"
-        case "routine": "Routine"
-        case "focus": "Focus"
-        default: kind.capitalized
+    private func clockGutter(_ item: DayItem) -> String {
+        guard let minute = minutesFromClock(item.time) else { return "Anytime" }
+        return formatClockLabel(minute)
+    }
+
+    private func spanLine(_ item: DayItem) -> String {
+        let name = item.kind == "sleep" ? "Asleep" : "Open"
+        return "\(name) · \(compactScheduleRange(start: item.time, minutes: item.durationMinutes))"
+    }
+
+    /// Drops the first meridiem when both ends share it: "1:00–5:00 PM".
+    private func compactScheduleRange(start: String?, minutes: Int?) -> String {
+        guard let startMinute = minutesFromClock(start), let minutes, minutes > 0 else {
+            return formatScheduleRange(start: start, minutes: minutes)
         }
+        let startLabel = formatClockLabel(startMinute)
+        let endLabel = formatClockLabel(startMinute + minutes)
+        let startMeridiem = startLabel.suffix(2)
+        let endMeridiem = endLabel.suffix(2)
+        guard startMeridiem == endMeridiem, startLabel.count > 3 else {
+            return "\(startLabel)–\(endLabel)"
+        }
+        return "\(startLabel.dropLast(3))–\(endLabel)"
     }
 
     private func dayDot(_ item: DayItem) -> Color {
         if item.kind == "calendar" {
             return Color(hex: calendar.events.first { $0.id == item.id }?.backgroundColor) ?? Theme.ice
         }
-        if item.completed { return Theme.lime }
+        if item.kind == "sleep" || item.kind == "break" { return Theme.ice }
+        if item.kind == "relaxation" || item.kind == "rest" { return Theme.amber }
+        if item.kind == "plan" { return isGoalWorkTitle(item.title) ? Theme.lime : Theme.amber }
+        if item.kind == "focus" || item.goalId != nil { return Theme.lime }
+        if item.kind == "routine" { return Theme.lime }
+        if item.kind == "activity" { return Theme.text.opacity(0.45) }
         return Theme.faint
     }
+
+    private func isGoalWorkTitle(_ title: String) -> Bool {
+        let name = title.lowercased()
+        return name == "deep work"
+            || name == "work on"
+            || name.hasPrefix("work on ")
+            || name == "more time on"
+            || name.hasPrefix("more time on ")
+    }
+}
+
+private struct HomeScheduleGroup: Identifiable {
+    var id: String
+    var title: String
+    var items: [DayItem]
 }

@@ -21,6 +21,8 @@ struct GoalEditor: View {
     @State private var price: String
     @State private var risks: String
     @State private var obstacles: String
+    @State private var subgoals: [Subgoal]
+    @State private var subgoalDraft = ""
     @State private var confirmDelete = false
 
     static let colors = ["#C5D9A4", "#E8D5A3", "#D4C4A8", "#B8C9A0", "#E5C9A8", "#A8C5B0"]
@@ -45,6 +47,7 @@ struct GoalEditor: View {
         _price = State(initialValue: goal?.reflection?.price ?? "")
         _risks = State(initialValue: goal?.reflection?.risks ?? "")
         _obstacles = State(initialValue: goal?.reflection?.obstacles ?? "")
+        _subgoals = State(initialValue: goal?.subgoals ?? [])
     }
 
     private var canSave: Bool {
@@ -125,6 +128,46 @@ struct GoalEditor: View {
                     NightField(title: "Unit (pages, kg, $)", text: $unit)
                     NightField(title: "Project (optional)", text: $project)
 
+                    section("Subgoals")
+                    ForEach($subgoals) { $subgoal in
+                        HStack(spacing: 10) {
+                            Button {
+                                subgoal.done.toggle()
+                            } label: {
+                                ZStack {
+                                    Rectangle()
+                                        .stroke(subgoal.done ? Theme.lime : Theme.text.opacity(0.4), lineWidth: 1)
+                                        .background(subgoal.done ? Theme.lime : Color.clear)
+                                        .frame(width: 18, height: 18)
+                                    if subgoal.done {
+                                        Text("✓").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.bg)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            TextField("Subgoal", text: $subgoal.title)
+                                .foregroundStyle(Theme.text)
+                            Button("×") {
+                                subgoals.removeAll { $0.id == subgoal.id }
+                            }
+                            .font(TypeScale.kicker)
+                            .foregroundStyle(Theme.coral)
+                        }
+                        .padding(12)
+                        .background(Theme.fill)
+                    }
+                    HStack(spacing: 8) {
+                        TextField("Add a subgoal", text: $subgoalDraft)
+                            .padding(14)
+                            .background(Theme.fill)
+                            .foregroundStyle(Theme.text)
+                            .tint(Theme.lime)
+                        Button("Add") { addSubgoal() }
+                            .font(TypeScale.kicker)
+                            .foregroundStyle(subgoalDraft.trimmingCharacters(in: .whitespaces).isEmpty ? Theme.quiet : Theme.lime)
+                            .disabled(subgoalDraft.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+
                     section("Dig Deeper")
                     deeperField("Why is this goal so important or significant to you?", text: $importance)
                     deeperField("What would you gain by achieving this goal?", text: $gains)
@@ -181,6 +224,13 @@ struct GoalEditor: View {
         }
     }
 
+    private func addSubgoal() {
+        let title = subgoalDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return }
+        subgoals.append(Subgoal(id: newId(), title: title, done: false))
+        subgoalDraft = ""
+    }
+
     private func cleaned(_ value: String) -> String? {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
@@ -221,7 +271,8 @@ struct GoalEditor: View {
             createdAt: existing?.createdAt.isEmpty == false
                 ? existing!.createdAt
                 : ISO8601DateFormatter().string(from: Date()),
-            imageColor: imageColor
+            imageColor: imageColor,
+            subgoals: subgoals.filter { !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         )
         onSave(goal)
         dismiss()

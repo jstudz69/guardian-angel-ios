@@ -71,9 +71,7 @@ struct PlaidTransactionsResponse: Decodable {
 }
 
 func mapPlaidCategory(_ raw: String) -> String {
-    let value = raw.uppercased()
-    if value.contains("INCOME") || value.contains("TRANSFER_IN") { return SpendCategory.income.rawValue }
-    return SpendCategory.uncategorized.rawValue
+    CategoryEngine.plaidSpendCategory(raw) ?? SpendCategory.uncategorized.rawValue
 }
 
 @MainActor

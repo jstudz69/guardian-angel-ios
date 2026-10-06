@@ -47,15 +47,31 @@ enum DayPlanEngine {
         busy.append(contentsOf: commutes.map { ($0.start, $0.end) })
         busy.sort { $0.0 < $1.0 }
 
+        var work: [(Int, Int)] = []
+        for event in events {
+            guard event.localDayKey == date, !event.allDay else { continue }
+            guard let start = minutes(from: event.start) else { continue }
+            let end = max(start + 15, minutes(from: event.end) ?? (start + 30))
+            if isWorkTitle(event.summary) { work.append((start, end)) }
+        }
+        for anchor in anchors where anchor.focusWork || isWorkTitle(anchor.title) {
+            work.append((anchor.start, anchor.end))
+        }
+
         var slots: [(title: String, time: String, minutes: Int, location: String?)] = commutes.map {
             ($0.title, clockFromMinutes($0.start), $0.end - $0.start, $0.location)
         }
 
         func place(_ title: String, preferred: Int, minutes: Int) {
-            let start = firstFree(preferred, duration: minutes, busy: busy) ?? preferred
+            var start = firstFree(preferred, duration: minutes, busy: busy) ?? preferred
+            if isGeneratedWorkTitle(title) {
+                start = separatedFromWorkRun(start, minutes: minutes, busy: busy, work: work)
+            }
             slots.append((title, clockFromMinutes(start), minutes, nil))
-            busy.append((start, start + minutes))
+            let span = (start, start + minutes)
+            busy.append(span)
             busy.sort { $0.0 < $1.0 }
+            if isGeneratedWorkTitle(title) { work.append(span) }
         }
 
         if dailyFoodTotals(data.foodLogs, date: date).count == 0 {
@@ -75,6 +91,7 @@ enum DayPlanEngine {
         } else {
             for item in activeGoals {
                 let covered = coverage[item.id] ?? 0
+                if covered >= 15 { continue }
                 let extra = goal - covered
                 if extra < 15 { continue }
                 let title = covered > 0 ? "More time on \(item.title)" : "Work on \(item.title)"
@@ -154,6 +171,10 @@ enum DayPlanEngine {
 
     private static func timedAnchors(data: AppData, events: [CalendarEvent], date: String) -> [Anchor] {
         var anchors: [Anchor] = []
+        let clocks = ScheduleLayout.placedStarts(
+            ScheduleLayout.requests(from: data, date: date),
+            extraBusy: busyWindows(events, date: date)
+        )
         for event in events {
             guard event.localDayKey == date, !event.allDay else { continue }
             guard let start = minutes(from: event.start) else { continue }
@@ -167,8 +188,8 @@ enum DayPlanEngine {
             weekdays: habit.repeatWeekdays,
             dueDate: nil
         ) {
-            guard let start = minutesFromClock(habit.time) else { continue }
-            let duration = max(15, habit.durationMinutes ?? 30)
+            guard let start = clocks["routine|\(habit.id)"] else { continue }
+            let duration = ScheduleLayout.blockMinutes(explicit: habit.durationMinutes, focus: habit.focusSettings)
             anchors.append(
                 Anchor(
                     title: habit.name,
@@ -186,8 +207,8 @@ enum DayPlanEngine {
             weekdays: activity.repeatWeekdays,
             dueDate: activity.dueDate
         ) {
-            guard let start = minutesFromClock(activity.time) else { continue }
-            let duration = max(15, activity.durationMinutes ?? 30)
+            guard let start = clocks["activity|\(activity.id)"] else { continue }
+            let duration = ScheduleLayout.blockMinutes(explicit: activity.durationMinutes, focus: activity.focusSettings)
             anchors.append(
                 Anchor(
                     title: activity.title,
@@ -254,6 +275,56 @@ enum DayPlanEngine {
             guard let start = minutes(from: event.start), let end = minutes(from: event.end) else { return nil }
             return (start, max(start + 15, end))
         }
+    }
+
+    private static func isGeneratedWorkTitle(_ title: String) -> Bool {
+        let name = title.lowercased()
+        return name == "deep work"
+            || name == "work on"
+            || name.hasPrefix("work on ")
+            || name == "more time on"
+            || name.hasPrefix("more time on ")
+    }
+
+    /// Desk work already on the clock. Rest, meals, sleep, and travel do not extend the run.
+    private static func isWorkTitle(_ title: String) -> Bool {
+        if FocusEngine.isRestOverride(title) { return false }
+        if ScheduleLayout.isWakeTitle(title) || ScheduleLayout.isSleepTitle(title) { return false }
+        let name = title.lowercased()
+        if name.hasPrefix("commute") || name == "wrap the day" { return false }
+        return true
+    }
+
+    /// Shift generated work so it is not flush with a run that would pass two hours.
+    private static func separatedFromWorkRun(
+        _ start: Int,
+        minutes: Int,
+        busy: [(Int, Int)],
+        work: [(Int, Int)]
+    ) -> Int {
+        var cursor = start
+        for _ in 0 ..< 8 {
+            guard let run = continuousWorkRun(endingAtOrBefore: cursor, work: work) else { return cursor }
+            let gap = cursor - run.1
+            if gap >= 15 || run.1 - run.0 + minutes <= FocusEngine.workCapMinutes { return cursor }
+            let shifted = run.1 + 15
+            let next = firstFree(shifted, duration: minutes, busy: busy) ?? shifted
+            if next == cursor { return cursor }
+            cursor = next
+        }
+        return cursor
+    }
+
+    private static func continuousWorkRun(endingAtOrBefore start: Int, work: [(Int, Int)]) -> (Int, Int)? {
+        var runs: [(Int, Int)] = []
+        for span in work.sorted(by: { $0.0 < $1.0 }) {
+            if let last = runs.last, span.0 - last.1 < 15 {
+                runs[runs.count - 1].1 = max(last.1, span.1)
+            } else {
+                runs.append(span)
+            }
+        }
+        return runs.filter { $0.1 <= start }.max(by: { $0.1 < $1.1 })
     }
 
     private static func firstFree(_ preferred: Int, duration: Int, busy: [(Int, Int)]) -> Int? {

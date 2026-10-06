@@ -54,12 +54,11 @@ struct FoodView: View {
                             .padding(.bottom, 8)
                         }
                         NightSegments(filled: Int(min(10, (pct / 10).rounded(.down))))
-                        HStack {
-                            Text("P \(Int(totals.proteinG))g · C \(Int(totals.carbsG))g · F \(Int(totals.fatG))g")
-                            Spacer()
+                        HStack(alignment: .top, spacing: 14) {
+                            macroColumn("Protein", value: totals.proteinG, goal: MacroGoals.proteinG, color: Theme.lime)
+                            macroColumn("Carbs", value: totals.carbsG, goal: MacroGoals.carbsG, color: Theme.amber)
+                            macroColumn("Fat", value: totals.fatG, goal: MacroGoals.fatG, color: Theme.ice)
                         }
-                        .font(.system(size: 10, weight: .medium, design: .monospaced))
-                        .foregroundStyle(Theme.dim)
                     }
                     .padding(20)
                     .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
@@ -180,6 +179,29 @@ struct FoodView: View {
                 .presentationDetents([.medium, .large])
                 .preferredColorScheme(.dark)
         }
+    }
+
+    private func macroColumn(_ title: String, value: Double, goal: Double, color: Color) -> some View {
+        let pct = goal > 0 ? value / goal * 100 : 0
+        let left = goal - value
+        let meter = pct > 100 ? Theme.coral : color
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(title.uppercased())
+                .font(TypeScale.kicker)
+                .foregroundStyle(Theme.dim)
+            Text("\(Int(value.rounded()))")
+                .font(.system(size: 28, weight: .medium))
+                .foregroundStyle(pct > 100 ? Theme.coral : Theme.text)
+                .minimumScaleFactor(0.6)
+                .lineLimit(1)
+            Text(left >= 0 ? "\(Int(left.rounded()))g left" : "\(Int((-left).rounded()))g over")
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.muted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            NightMeter(pct: pct, color: meter)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var describeSheet: some View {

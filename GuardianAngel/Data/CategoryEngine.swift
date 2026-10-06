@@ -46,6 +46,23 @@ struct MoneyEvent: Identifiable, Hashable {
     var isIncome: Bool
     var storedCategory: String?
     var isPlaid: Bool
+    var plaidCategory: String? = nil
+}
+
+enum CategoryDecision: String, Hashable {
+    case income
+    case manual
+    case rule
+    case recommended
+    case stored
+    case uncategorized
+}
+
+struct CategoryResolution: Hashable {
+    var category: String
+    var decision: CategoryDecision
+    /// A category to show on an Uncategorized row. Approving files it; the spend stays put until then.
+    var suggestion: String? = nil
 }
 
 enum CategoryEngine {
@@ -64,20 +81,116 @@ enum CategoryEngine {
         overrides: [TransactionCategoryOverride],
         rules: [CategoryRule]
     ) -> String {
-        if event.isIncome { return SpendCategory.income.rawValue }
+        explain(event: event, overrides: overrides, rules: rules).category
+    }
+
+    /// Manual approval wins, then saved rules, then a recommendation. Rules always beat auto-detect.
+    static func explain(
+        event: MoneyEvent,
+        overrides: [TransactionCategoryOverride],
+        rules: [CategoryRule],
+        history: [MoneyEvent] = []
+    ) -> CategoryResolution {
+        if event.isIncome {
+            return CategoryResolution(category: SpendCategory.income.rawValue, decision: .income)
+        }
         if let override = overrides.first(where: { $0.id == event.id }), override.manual {
-            return override.category.isEmpty ? SpendCategory.uncategorized.rawValue : override.category
+            let category = override.category.isEmpty ? SpendCategory.uncategorized.rawValue : override.category
+            return CategoryResolution(category: category, decision: .manual)
         }
         if let rule = matchingRule(name: event.name, merchant: event.merchant, rules: rules) {
-            return rule.category
+            return CategoryResolution(category: rule.category, decision: .rule)
+        }
+        if let suggested = recommend(name: event.name, merchant: event.merchant, plaidCategory: event.plaidCategory),
+           suggested != SpendCategory.uncategorized.rawValue,
+           suggested != SpendCategory.income.rawValue {
+            return CategoryResolution(category: suggested, decision: .recommended)
         }
         if let override = overrides.first(where: { $0.id == event.id }), !override.category.isEmpty {
-            return override.category
+            return CategoryResolution(category: override.category, decision: .stored)
         }
         if !event.isPlaid, let stored = event.storedCategory, shouldKeepStored(stored) {
-            return stored
+            return CategoryResolution(category: stored, decision: .stored)
         }
-        return SpendCategory.uncategorized.rawValue
+        let suggestion = pendingSuggestion(for: event, overrides: overrides, history: history)
+        return CategoryResolution(
+            category: SpendCategory.uncategorized.rawValue,
+            decision: .uncategorized,
+            suggestion: suggestion
+        )
+    }
+
+    /// Soft hint for a charge that stays Uncategorized until Approve.
+    private static func pendingSuggestion(
+        for event: MoneyEvent,
+        overrides: [TransactionCategoryOverride],
+        history: [MoneyEvent]
+    ) -> String? {
+        if let approved = approvedMerchantCategory(event: event, overrides: overrides, history: history) {
+            return approved
+        }
+        guard plaidSpendCategory(event.plaidCategory) == nil else { return nil }
+        return broaderPlaidCategory(event.plaidCategory)
+    }
+
+    private static func approvedMerchantCategory(
+        event: MoneyEvent,
+        overrides: [TransactionCategoryOverride],
+        history: [MoneyEvent]
+    ) -> String? {
+        let key = normalizeMerchant(event.merchant ?? event.name)
+        guard !key.isEmpty else { return nil }
+        let manual = Dictionary(uniqueKeysWithValues: overrides.filter(\.manual).map { ($0.id, $0.category) })
+        let matches = history
+            .filter { $0.id != event.id && normalizeMerchant($0.merchant ?? $0.name) == key }
+            .sorted { $0.date > $1.date }
+        for other in matches {
+            guard let category = manual[other.id], shouldKeepStored(category) else { continue }
+            return category
+        }
+        return nil
+    }
+
+    /// Coarser Plaid labels that `plaidSpendCategory` does not auto-file.
+    static func broaderPlaidCategory(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let value = raw.uppercased().replacingOccurrences(of: " ", with: "_")
+        guard !value.isEmpty, plaidSpendCategory(value) == nil else { return nil }
+        if value.contains("INSURANCE") || value.contains("TAX") || value.contains("ACCOUNTING") || value.contains("LEGAL") {
+            return SpendCategory.financial.rawValue
+        }
+        if value.contains("AUTOMOTIVE") { return SpendCategory.transport.rawValue }
+        if value.contains("POSTAGE") || value.contains("SHIPPING") { return SpendCategory.shopping.rawValue }
+        if value.contains("EDUCATION") || value.contains("CHILDCARE") { return SpendCategory.other.rawValue }
+        if value.contains("GENERAL_SERVICES") || value.contains("GOVERNMENT") || value.contains("NON_PROFIT") || value.contains("DONATION") {
+            return SpendCategory.other.rawValue
+        }
+        if value.contains("TRANSFER_OUT") { return SpendCategory.financial.rawValue }
+        return nil
+    }
+
+    static func recommend(name: String, merchant: String?, plaidCategory: String?) -> String? {
+        if let mapped = plaidSpendCategory(plaidCategory) { return mapped }
+        return keywordCategory(name: name, merchant: merchant)
+    }
+
+    static func plaidSpendCategory(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let value = raw.uppercased().replacingOccurrences(of: " ", with: "_")
+        guard !value.isEmpty else { return nil }
+        if value.contains("INCOME") || value.contains("TRANSFER_IN") { return SpendCategory.income.rawValue }
+        if value.contains("FOOD") || value.contains("RESTAURANT") || value.contains("GROCER") { return SpendCategory.food.rawValue }
+        if value.contains("RENT") && !value.contains("UTILIT") { return SpendCategory.housing.rawValue }
+        if value.contains("UTILIT") || value.contains("TELECOM") || value.contains("INTERNET") { return SpendCategory.utilities.rawValue }
+        if value.contains("MORTGAGE") || value.contains("HOME") { return SpendCategory.housing.rawValue }
+        if value.contains("TRANSPORT") || value.contains("TRAVEL") || value.contains("GAS") { return SpendCategory.transport.rawValue }
+        if value.contains("ENTERTAIN") || value.contains("RECREATION") { return SpendCategory.entertainment.rawValue }
+        if value.contains("MERCHANDISE") || value.contains("SHOPPING") { return SpendCategory.shopping.rawValue }
+        if value.contains("MEDICAL") || value.contains("HEALTH") || value.contains("PHARMACY") || value.contains("PERSONAL_CARE") {
+            return SpendCategory.health.rawValue
+        }
+        if value.contains("LOAN") || value.contains("BANK_FEE") || value.contains("INTEREST") { return SpendCategory.financial.rawValue }
+        return nil
     }
 
     static func allocations(
@@ -127,6 +240,26 @@ enum CategoryEngine {
         }
         let range = NSRange(hay.startIndex..<hay.endIndex, in: hay)
         return regex.firstMatch(in: hay, options: [], range: range) != nil
+    }
+
+    private static let keywordRules: [(String, [String])] = [
+        (SpendCategory.food.rawValue, ["uber eats", "doordash", "grubhub", "starbucks", "mcdonald", "grocery", "grocer", "restaurant", "cafe", "coffee", "whole foods", "trader joe", "chipotle", "pizza", "bakery"]),
+        (SpendCategory.transport.rawValue, ["uber", "lyft", "shell", "chevron", "exxon", "gas station", "parking", "transit", "metro"]),
+        (SpendCategory.housing.rawValue, ["rent", "mortgage", "landlord", "apartment", "airbnb"]),
+        (SpendCategory.utilities.rawValue, ["electric", "utility", "utilities", "comcast", "xfinity", "verizon", "at&t", "internet", "pg&e", "water bill"]),
+        (SpendCategory.entertainment.rawValue, ["netflix", "spotify", "hulu", "disney+", "disney plus", "hbo", "cinema", "movie", "steam", "playstation"]),
+        (SpendCategory.shopping.rawValue, ["amazon", "target", "walmart", "costco", "ikea", "ebay"]),
+        (SpendCategory.health.rawValue, ["pharmacy", "cvs", "walgreens", "doctor", "dental", "hospital", "clinic"]),
+        (SpendCategory.financial.rawValue, ["atm fee", "interest charge", "bank fee", "overdraft"])
+    ]
+
+    private static func keywordCategory(name: String, merchant: String?) -> String? {
+        let text = "\(merchant ?? "") \(name)".lowercased()
+        guard !text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        for rule in keywordRules {
+            if rule.1.contains(where: { text.contains($0) }) { return rule.0 }
+        }
+        return nil
     }
 
     static func detectRecurring(_ events: [MoneyEvent], dismissed: [String] = []) -> [RecurringCharge] {

@@ -88,7 +88,7 @@ final class HabitNotificationStore {
         let items = buildMyDayItems(from: data, date: day, plan: plans[day], events: events)
         var requests: [UNNotificationRequest] = []
         for item in items {
-            guard item.kind != "rest", item.kind != "break" else { continue }
+            guard item.kind != "rest", item.kind != "break", item.kind != "sleep", item.kind != "relaxation" else { continue }
             guard !item.completed else { continue }
             guard let fireAt = fireDate(day: day, time: item.time), fireAt > now else { continue }
             let content = UNMutableNotificationContent()

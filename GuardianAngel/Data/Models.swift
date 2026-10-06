@@ -33,14 +33,19 @@ func inRange(_ date: String, start: String, end: String) -> Bool {
 
 func formatDollars(_ amount: Double, cents: Bool = false) -> String {
     let formatter = NumberFormatter()
+    formatter.locale = Locale(identifier: "en_US")
     formatter.numberStyle = .currency
     formatter.currencyCode = "USD"
     formatter.currencySymbol = "$"
+    formatter.usesGroupingSeparator = true
     formatter.maximumFractionDigits = cents ? 2 : 0
     formatter.minimumFractionDigits = cents ? 2 : 0
-    formatter.negativePrefix = "−$"
     formatter.positivePrefix = "$"
-    return formatter.string(from: NSNumber(value: amount)) ?? (amount < 0 ? "−$\(Int(abs(amount)))" : "$\(Int(amount))")
+    formatter.positiveSuffix = ""
+    formatter.negativePrefix = "−$"
+    formatter.negativeSuffix = ""
+    let fallback = amount < 0 ? "−$\(Int(abs(amount)))" : "$\(Int(amount))"
+    return formatter.string(from: NSNumber(value: amount)) ?? fallback
 }
 
 func parseDateKey(_ key: String?) -> Date? {
@@ -258,6 +263,12 @@ struct DayCompletion: Identifiable, Hashable, Codable {
     var date: String
 }
 
+struct Subgoal: Identifiable, Hashable, Codable {
+    var id: String
+    var title: String
+    var done: Bool
+}
+
 struct GoalReflection: Hashable, Codable, Equatable {
     var importance: String?
     var gains: String?
@@ -282,6 +293,7 @@ struct Goal: Identifiable, Hashable, Codable {
     var reflection: GoalReflection? = nil
     var createdAt: String = ""
     var imageColor: String? = nil
+    var subgoals: [Subgoal] = []
 }
 
 struct FoodLog: Identifiable, Hashable, Codable {
@@ -364,6 +376,7 @@ struct DayItem: Identifiable {
     var parentKind: String? = nil
     var sprintIndex: Int? = nil
     var sprintTotal: Int? = nil
+    var goalId: String? = nil
     var identity: String { "\(kind)-\(id)" }
 }
 
@@ -385,6 +398,21 @@ func minutesFromClock(_ time: String?) -> Int? {
 func clockFromMinutes(_ minutes: Int) -> String {
     let wrapped = ((minutes % 1440) + 1440) % 1440
     return String(format: "%02d:%02d", wrapped / 60, wrapped % 60)
+}
+
+func formatClockLabel(_ minutes: Int) -> String {
+    let wrapped = ((minutes % 1440) + 1440) % 1440
+    let hour24 = wrapped / 60
+    let minute = wrapped % 60
+    let suffix = hour24 < 12 ? "AM" : "PM"
+    let hour = hour24 % 12 == 0 ? 12 : hour24 % 12
+    return String(format: "%d:%02d %@", hour, minute, suffix)
+}
+
+func formatScheduleRange(start: String?, minutes: Int?) -> String {
+    guard let startMinute = minutesFromClock(start) else { return "Anytime" }
+    guard let minutes, minutes > 0 else { return formatClockLabel(startMinute) }
+    return "\(formatClockLabel(startMinute))–\(formatClockLabel(startMinute + minutes))"
 }
 
 func periodFromFields(time: String?, period: String?) -> DayPeriod {
@@ -464,7 +492,11 @@ func matchesSchedule(repeat pattern: RepeatPattern, date: String, weekdayTarget:
 }
 
 func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = nil, events: [CalendarEvent] = []) -> [DayItem] {
-    let restBusy = reservedRestWindows(data: data, plan: plan, date: date)
+    let clocks = ScheduleLayout.placedStarts(
+        ScheduleLayout.requests(from: data, date: date),
+        extraBusy: ScheduleLayout.eventBusy(events, date: date) + ScheduleLayout.planBusy(plan)
+    )
+    let restBusy = reservedRestWindows(data: data, plan: plan, date: date, clocks: clocks)
     let routines = data.habits
         .filter { matchesSchedule(repeat: $0.repeat, date: date, weekdayTarget: $0.repeatWeekday, weekdays: $0.repeatWeekdays, dueDate: nil) }
         .flatMap { habit in
@@ -472,14 +504,15 @@ func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = n
                 id: habit.id,
                 kind: "routine",
                 title: habit.name,
-                time: habit.time,
-                durationMinutes: habit.durationMinutes,
+                time: scheduledClock(clocks["routine|\(habit.id)"], fallback: habit.time),
+                durationMinutes: ScheduleLayout.blockMinutes(explicit: habit.durationMinutes, focus: habit.focusSettings),
                 location: habit.location,
                 settings: habit.focusSettings,
                 date: date,
                 data: data,
                 events: events,
-                extraBusy: restBusy.filter { $0.id != habit.id }.map { ($0.start, $0.end) }
+                extraBusy: restBusy.filter { $0.id != habit.id }.map { ($0.start, $0.end) },
+                goalId: habit.goalId
             )
         }
     let todos = data.activities
@@ -491,14 +524,15 @@ func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = n
                 id: activity.id,
                 kind: "activity",
                 title: activity.title,
-                time: activity.time,
-                durationMinutes: activity.durationMinutes,
+                time: scheduledClock(clocks["activity|\(activity.id)"], fallback: activity.time),
+                durationMinutes: ScheduleLayout.blockMinutes(explicit: activity.durationMinutes, focus: activity.focusSettings),
                 location: activity.location,
                 settings: activity.focusSettings,
                 date: date,
                 data: data,
                 events: events,
-                extraBusy: restBusy.filter { $0.id != activity.id }.map { ($0.start, $0.end) }
+                extraBusy: restBusy.filter { $0.id != activity.id }.map { ($0.start, $0.end) },
+                goalId: activity.goalId
             )
         }
     let planned = (plan?.blocks ?? []).map { block in
@@ -524,19 +558,32 @@ func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = n
             durationMinutes: event.durationMinutes
         )
     }
-    return (routines + todos + planned + meetings).sorted { ($0.time ?? "99") < ($1.time ?? "99") }
+    let concrete = routines + todos + planned + meetings
+    let fillers = ScheduleLayout.fillerItems(around: concrete)
+    return (concrete + fillers).sorted { ($0.time ?? "99") < ($1.time ?? "99") }
 }
 
-private func reservedRestWindows(data: AppData, plan: AppliedDayPlan?, date: String) -> [(id: String, start: Int, end: Int)] {
+private func scheduledClock(_ minute: Int?, fallback: String?) -> String? {
+    if let minute { return clockFromMinutes(minute) }
+    return fallback
+}
+
+private func reservedRestWindows(
+    data: AppData,
+    plan: AppliedDayPlan?,
+    date: String,
+    clocks: [String: Int]
+) -> [(id: String, start: Int, end: Int)] {
     var busy: [(id: String, start: Int, end: Int)] = []
 
-    func add(id: String, title: String, time: String?, minutes: Int?) {
-        guard FocusEngine.isRestOverride(title), let start = minutesFromClock(time) else { return }
+    func add(id: String, title: String, time: String?, minutes: Int?, clock: Int?) {
+        guard FocusEngine.isRestOverride(title) else { return }
+        guard let start = clock ?? minutesFromClock(time) else { return }
         busy.append((id, start, start + max(1, minutes ?? 30)))
     }
 
     for block in plan?.blocks ?? [] {
-        add(id: block.id, title: block.title, time: block.time, minutes: block.minutes)
+        add(id: block.id, title: block.title, time: block.time, minutes: block.minutes, clock: nil)
     }
     for habit in data.habits {
         guard matchesSchedule(
@@ -546,7 +593,13 @@ private func reservedRestWindows(data: AppData, plan: AppliedDayPlan?, date: Str
             weekdays: habit.repeatWeekdays,
             dueDate: nil
         ) else { continue }
-        add(id: habit.id, title: habit.name, time: habit.time, minutes: habit.durationMinutes)
+        add(
+            id: habit.id,
+            title: habit.name,
+            time: habit.time,
+            minutes: ScheduleLayout.blockMinutes(explicit: habit.durationMinutes, focus: habit.focusSettings),
+            clock: clocks["routine|\(habit.id)"]
+        )
     }
     for activity in data.activities where !DayPlanEngine.isPlanGenerated(activity) && activity.bucket != "someday" {
         guard matchesSchedule(
@@ -556,7 +609,13 @@ private func reservedRestWindows(data: AppData, plan: AppliedDayPlan?, date: Str
             weekdays: activity.repeatWeekdays,
             dueDate: activity.dueDate
         ) else { continue }
-        add(id: activity.id, title: activity.title, time: activity.time, minutes: activity.durationMinutes)
+        add(
+            id: activity.id,
+            title: activity.title,
+            time: activity.time,
+            minutes: ScheduleLayout.blockMinutes(explicit: activity.durationMinutes, focus: activity.focusSettings),
+            clock: clocks["activity|\(activity.id)"]
+        )
     }
     return busy
 }
@@ -572,7 +631,8 @@ private func scheduledItems(
     date: String,
     data: AppData,
     events: [CalendarEvent],
-    extraBusy: [(Int, Int)]
+    extraBusy: [(Int, Int)],
+    goalId: String? = nil
 ) -> [DayItem] {
     let parentDone = data.dayCompletions.contains { $0.kind == kind && $0.refId == id && $0.date == date }
     if let settings, let time, minutesFromClock(time) != nil {
@@ -603,7 +663,8 @@ private func scheduledItems(
                     parentId: id,
                     parentKind: kind,
                     sprintIndex: block.sprintIndex,
-                    sprintTotal: sprintTotal
+                    sprintTotal: sprintTotal,
+                    goalId: goalId
                 )
             }
         }
@@ -616,7 +677,8 @@ private func scheduledItems(
             time: time,
             location: location,
             completed: parentDone,
-            durationMinutes: durationMinutes
+            durationMinutes: durationMinutes,
+            goalId: goalId
         )
     ]
 }

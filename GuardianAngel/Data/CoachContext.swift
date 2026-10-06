@@ -434,7 +434,9 @@ enum CoachContext {
     }
 
     private static func daySchedule(_ data: AppData, date: String, applied: AppliedDayPlan?, events: [CalendarEvent]) -> AgentDaySchedule {
-        let items = buildMyDayItems(from: data, date: date, plan: applied, events: events).map { item in
+        let items = buildMyDayItems(from: data, date: date, plan: applied, events: events)
+            .filter { $0.kind != "sleep" && $0.kind != "relaxation" }
+            .map { item in
             AgentDayItem(
                 title: item.title,
                 time: item.time,
@@ -569,7 +571,8 @@ private struct PeriodMoney {
                 amount: tx.dollars,
                 isIncome: tx.isIncome,
                 storedCategory: nil,
-                isPlaid: true
+                isPlaid: true,
+                plaidCategory: tx.category
             ),
             overrides: data.transactionOverrides,
             rules: data.categoryRules
