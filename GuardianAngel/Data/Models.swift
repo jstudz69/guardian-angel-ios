@@ -494,7 +494,8 @@ func matchesSchedule(repeat pattern: RepeatPattern, date: String, weekdayTarget:
 func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = nil, events: [CalendarEvent] = []) -> [DayItem] {
     let clocks = ScheduleLayout.placedStarts(
         ScheduleLayout.requests(from: data, date: date),
-        extraBusy: ScheduleLayout.eventBusy(events, date: date) + ScheduleLayout.planBusy(plan)
+        extraBusy: ScheduleLayout.eventBusy(events, date: date) + ScheduleLayout.planBusy(plan),
+        workRuns: ScheduleLayout.generatedWork(plan)
     )
     let restBusy = reservedRestWindows(data: data, plan: plan, date: date, clocks: clocks)
     let routines = data.habits
@@ -506,6 +507,7 @@ func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = n
                 title: habit.name,
                 time: scheduledClock(clocks["routine|\(habit.id)"], fallback: habit.time),
                 durationMinutes: ScheduleLayout.blockMinutes(explicit: habit.durationMinutes, focus: habit.focusSettings),
+                fixedClock: minutesFromClock(habit.time) != nil,
                 location: habit.location,
                 settings: habit.focusSettings,
                 date: date,
@@ -526,6 +528,7 @@ func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = n
                 title: activity.title,
                 time: scheduledClock(clocks["activity|\(activity.id)"], fallback: activity.time),
                 durationMinutes: ScheduleLayout.blockMinutes(explicit: activity.durationMinutes, focus: activity.focusSettings),
+                fixedClock: minutesFromClock(activity.time) != nil,
                 location: activity.location,
                 settings: activity.focusSettings,
                 date: date,
@@ -626,6 +629,7 @@ private func scheduledItems(
     title: String,
     time: String?,
     durationMinutes: Int?,
+    fixedClock: Bool = false,
     location: String?,
     settings: FocusSettings?,
     date: String,
@@ -635,6 +639,24 @@ private func scheduledItems(
     goalId: String? = nil
 ) -> [DayItem] {
     let parentDone = data.dayCompletions.contains { $0.kind == kind && $0.refId == id && $0.date == date }
+    if settings == nil,
+       !fixedClock,
+       FocusEngine.countsAsWork(title),
+       let durationMinutes,
+       durationMinutes > FocusEngine.workCapMinutes,
+       let time,
+       let start = minutesFromClock(time) {
+        return splitLongWork(
+            id: id,
+            kind: kind,
+            title: title,
+            start: start,
+            workMinutes: durationMinutes,
+            location: location,
+            completed: parentDone,
+            goalId: goalId
+        )
+    }
     if let settings, let time, minutesFromClock(time) != nil {
         let window = max(FocusEngine.minimumFocusMinutes, durationMinutes ?? FocusEngine.defaultWindowMinutes)
         let blocks = FocusEngine.blocks(
@@ -683,6 +705,50 @@ private func scheduledItems(
     ]
 }
 
+private func splitLongWork(
+    id: String,
+    kind: String,
+    title: String,
+    start: Int,
+    workMinutes: Int,
+    location: String?,
+    completed: Bool,
+    goalId: String?
+) -> [DayItem] {
+    let segments = FocusEngine.workSegments(workMinutes: workMinutes)
+    var items: [DayItem] = []
+    for (index, segment) in segments.enumerated() {
+        let piece = index == 0 ? id : "\(id):work:\(index)"
+        items.append(
+            DayItem(
+                id: piece,
+                kind: kind,
+                title: title,
+                time: clockFromMinutes(start + segment.offset),
+                location: location,
+                completed: completed,
+                durationMinutes: segment.minutes,
+                goalId: goalId
+            )
+        )
+        let last = index == segments.count - 1
+        guard !last else { continue }
+        items.append(
+            DayItem(
+                id: "\(id):break:\(index)",
+                kind: "break",
+                title: "Break",
+                time: clockFromMinutes(start + segment.offset + segment.minutes),
+                location: nil,
+                completed: false,
+                completable: false,
+                durationMinutes: FocusEngine.minimumBreakMinutes
+            )
+        )
+    }
+    return items
+}
+
 func isActivityCompleted(_ activity: ActivityItem, in data: AppData) -> Bool {
     data.dayCompletions.contains { $0.kind == "activity" && $0.refId == activity.id }
 }
@@ -703,32 +769,86 @@ func shortDateLabel(_ key: String) -> String {
 }
 
 func collapsedScheduleItems(_ items: [DayItem]) -> [DayItem] {
-    let groups = Dictionary(grouping: items.filter { $0.kind == "focus" }, by: { $0.parentId ?? $0.id })
+    let focusParents = Set(items.filter { $0.kind == "focus" }.map { $0.parentId ?? $0.id })
+
+    func parentKey(_ item: DayItem) -> String? {
+        if item.kind == "focus" { return item.parentId ?? item.id }
+        guard let parent = item.parentId, focusParents.contains(parent) else { return nil }
+        if item.kind == "rest" || item.kind == "break" { return parent }
+        return nil
+    }
+
     var seen = Set<String>()
     var result: [DayItem] = []
     for item in items {
-        if item.kind == "rest" || item.kind == "break" { continue }
-        if item.kind == "focus" {
-            let key = item.parentId ?? item.id
-            guard !seen.contains(key) else { continue }
-            seen.insert(key)
-            let sprints = (groups[key] ?? []).sorted { ($0.time ?? "") < ($1.time ?? "") }
-            guard let first = sprints.first else { continue }
-            var collapsed = first
-            collapsed.id = key
-            collapsed.kind = item.parentKind ?? "routine"
-            collapsed.title = first.title
-            collapsed.completed = sprints.allSatisfy(\.completed)
-            collapsed.completable = true
-            collapsed.durationMinutes = sprints.reduce(0) { $0 + ($1.durationMinutes ?? 0) }
-            collapsed.parentId = nil
-            collapsed.sprintIndex = nil
-            collapsed.sprintTotal = sprints.count
-            result.append(collapsed)
+        if let key = parentKey(item) {
+            guard seen.insert(key).inserted else { continue }
+            let related = items.filter { parentKey($0) == key }
+            result.append(contentsOf: collapseFocusRun(related))
             continue
         }
+        if item.kind == "rest", (item.durationMinutes ?? 0) < FocusEngine.minimumBreakMinutes { continue }
         result.append(item)
     }
+    return result.sorted { ($0.time ?? "99") < ($1.time ?? "99") }
+}
+
+/// One Home row per stretch of focus. A break of at least 15 minutes stays visible and starts a new row.
+private func collapseFocusRun(_ blocks: [DayItem]) -> [DayItem] {
+    let ordered = blocks.sorted { ($0.time ?? "") < ($1.time ?? "") }
+    var result: [DayItem] = []
+    var chunk: [DayItem] = []
+    var chunkStart: Int?
+    var chunkEnd: Int?
+
+    func closeChunk() {
+        guard let start = chunkStart, let end = chunkEnd, let first = chunk.first else {
+            chunk = []
+            chunkStart = nil
+            chunkEnd = nil
+            return
+        }
+        var collapsed = first
+        collapsed.id = "\(first.parentId ?? first.id)#\(start)"
+        collapsed.kind = first.parentKind ?? "routine"
+        collapsed.title = first.title
+        collapsed.time = clockFromMinutes(start)
+        collapsed.completed = chunk.allSatisfy(\.completed)
+        collapsed.completable = true
+        collapsed.durationMinutes = max(1, end - start)
+        collapsed.parentId = nil
+        collapsed.sprintIndex = nil
+        collapsed.sprintTotal = chunk.count
+        result.append(collapsed)
+        chunk = []
+        chunkStart = nil
+        chunkEnd = nil
+    }
+
+    for block in ordered {
+        guard let start = minutesFromClock(block.time) else { continue }
+        let end = start + max(1, block.durationMinutes ?? 0)
+        let longPause = block.kind == "break"
+            || (block.kind == "rest" && (block.durationMinutes ?? 0) >= FocusEngine.minimumBreakMinutes)
+        if let chunkEnd, start - chunkEnd >= FocusEngine.minimumBreakMinutes {
+            closeChunk()
+        }
+        if longPause {
+            closeChunk()
+            result.append(block)
+            continue
+        }
+        if block.kind == "focus" {
+            if chunkStart == nil { chunkStart = start }
+            chunkEnd = end
+            chunk.append(block)
+            continue
+        }
+        if chunkStart != nil {
+            chunkEnd = max(chunkEnd ?? end, end)
+        }
+    }
+    closeChunk()
     return result
 }
 

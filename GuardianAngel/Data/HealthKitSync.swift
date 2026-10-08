@@ -105,7 +105,8 @@ enum HealthKitSync {
             if let v = try? await rr { row["respiratoryRate"] = v }
             if let v = try? await mass { row["bodyMassKg"] = v }
             if let v = try? await fat { row["bodyFatPct"] = v <= 1 ? v * 100 : v }
-            if let v = try? await effort { row["physicalEffort"] = v }
+            // Server accepts 0...20 kcal/hr·kg (METs). A higher sample must be omitted or the whole upload is rejected.
+            if let v = try? await effort, (0 ... 20).contains(v) { row["physicalEffort"] = v }
             if let v = try? await daylight { row["timeInDaylightMinutes"] = v }
             for (key, value) in sleepVal { row[key] = value }
             if let v = try? await wrist {
@@ -135,7 +136,8 @@ enum HealthKitSync {
     }
 
     private static var effortUnit: HKUnit {
-        HKUnit(from: "kJ/hr·kg")
+        // HealthKit's unit is kcal/(kg·hr). kJ/hr·kg is 4.184× larger and fails the server's 0...20 check.
+        HKUnit.kilocalorie().unitDivided(by: HKUnit.gramUnit(with: .kilo).unitMultiplied(by: .hour()))
     }
 
     private static func nightWindow(for dayStart: Date) -> (start: Date, end: Date) {

@@ -245,6 +245,89 @@ func testAfternoonFocus() {
     assertNoGaps(rows, from: 6 * 60, to: 22 * 60, label: "focus")
 }
 
+func pausesWork(_ item: DayItem) -> Bool {
+    switch item.kind {
+    case "sleep", "relaxation", "break":
+        return true
+    case "rest":
+        return (item.durationMinutes ?? 0) >= 15
+    default:
+        return FocusEngine.isRestOverride(item.title) || !FocusEngine.countsAsWork(item.title)
+    }
+}
+
+func assertContinuousWork(_ rows: [DayItem], label: String) {
+    let blocks = rows.sorted { ($0.time ?? "") < ($1.time ?? "") }
+    var load = 0
+    var previousEnd: Int?
+    for block in blocks {
+        guard let start = minutesFromClock(block.time) else { continue }
+        let minutes = block.durationMinutes ?? 0
+        if let previousEnd, start - previousEnd >= 15 {
+            load = 0
+        }
+        if pausesWork(block) {
+            if minutes >= 15 { load = 0 }
+            previousEnd = start + minutes
+            continue
+        }
+        if block.kind == "rest" {
+            load += minutes
+            previousEnd = start + minutes
+            if load > 120 {
+                fail("\(label) work reached \(load) before a 15-minute break\n\(dump(rows))")
+                return
+            }
+            continue
+        }
+        load += minutes
+        if load > 120 {
+            fail("\(label) work reached \(load) before a 15-minute break\n\(dump(rows))")
+            return
+        }
+        previousEnd = start + minutes
+    }
+}
+
+func testLongRoutineBreaksBeforeThreeHours() {
+    let rows = items([habit("write", "Writing", period: "afternoon", minutes: 180)])
+    assertContinuousWork(rows, label: "long routine")
+    if !rows.contains(where: { $0.kind == "break" && ($0.durationMinutes ?? 0) >= 15 }) {
+        fail("a 3-hour flexible work block should keep a 15-minute break\n\(dump(rows))")
+    }
+    let writing = rows.filter { $0.title == "Writing" }.reduce(0) { $0 + ($1.durationMinutes ?? 0) }
+    if writing != 180 {
+        fail("long routine should keep 180 minutes of work, got \(writing)\n\(dump(rows))")
+    }
+    assertNoGaps(rows, from: 6 * 60, to: 22 * 60, label: "long routine")
+}
+
+func testAdjacentFlexibleWorkBreaks() {
+    let rows = items([
+        habit("a", "Alpha", period: "afternoon", minutes: 90),
+        habit("b", "Beta", period: "afternoon", minutes: 90)
+    ])
+    assertContinuousWork(rows, label: "stacked flexible")
+    assertNoGaps(rows, from: 6 * 60, to: 22 * 60, label: "stacked flexible")
+}
+
+func testFixedLongBlockStaysWhole() {
+    let rows = items([habit("office", "Office", time: "09:00", minutes: 180)])
+    require(rows, title: "Office", at: 9 * 60, minutes: 180, label: "fixed long")
+}
+
+func testCollapsedFocusShowsTheBreak() {
+    let rows = items([
+        habit("focus", "Writing", period: "afternoon", minutes: 180, note: FocusSettings.pomodoro.marker)
+    ])
+    let collapsed = collapsedScheduleItems(rows)
+    if !collapsed.contains(where: { $0.kind == "break" && ($0.durationMinutes ?? 0) >= 15 }) {
+        fail("collapsed schedule hid the long focus break\n\(dump(collapsed))")
+    }
+    assertContinuousWork(collapsed, label: "collapsed focus")
+    assertNoGaps(rows, from: 6 * 60, to: 22 * 60, label: "collapsed source")
+}
+
 func testLongFocusInsertsBreak() {
     let rows = items([
         habit("focus", "Writing", period: "afternoon", minutes: 180, note: FocusSettings.pomodoro.marker)
@@ -314,6 +397,26 @@ func testGoalBlockSeparatesFromLongWork() async {
     }
 }
 
+func testDeepWorkDoesNotRunIntoLaterWork() async {
+    var data = AppData()
+    data.habits = [habit("office", "Office", time: "17:00", minutes: 120)]
+    let plan = await DayPlanEngine.build(intensity: "balanced", date: day, data: data, events: [], health: nil)
+    guard let block = plan.blocks.first(where: { $0.title == "Deep work" }) else {
+        fail("missing Deep work\n\(plan.blocks.map { "\($0.time) \($0.minutes)m \($0.title)" }.joined(separator: "\n"))")
+        return
+    }
+    let start = minutesFromClock(block.time) ?? -1
+    let end = start + block.minutes
+    let office = 17 * 60
+    let officeEnd = office + 120
+    let gap = start >= officeEnd ? start - officeEnd : (end <= office ? office - end : 0)
+    if gap < 15 {
+        fail("deep work runs into the 17:00 office block at \(block.time) for \(block.minutes)m")
+    }
+    let rows = buildMyDayItems(from: data, date: day, plan: plan)
+    assertContinuousWork(rows, label: "deep work before office")
+}
+
 @main
 struct ScheduleCheckMain {
     static func main() async {
@@ -329,9 +432,14 @@ struct ScheduleCheckMain {
         testScheduleRangeFormat()
         testAfternoonFocus()
         testLongFocusInsertsBreak()
+        testLongRoutineBreaksBeforeThreeHours()
+        testAdjacentFlexibleWorkBreaks()
+        testFixedLongBlockStaysWhole()
+        testCollapsedFocusShowsTheBreak()
         await testLinkedGoalSkipsExtraBlock()
         await testUncoveredGoalGetsOneBlock()
         await testGoalBlockSeparatesFromLongWork()
+        await testDeepWorkDoesNotRunIntoLaterWork()
 
         if failures.isEmpty {
             print("schedule checks passed")

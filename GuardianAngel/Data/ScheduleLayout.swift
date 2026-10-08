@@ -5,8 +5,13 @@ struct ScheduleRequest {
     var title: String
     var time: String?
     var period: DayPeriod
+    /// Clock time to reserve, including a break inserted inside a long flexible block.
     var durationMinutes: Int
+    /// Work to perform. Shorter than `durationMinutes` when a break is reserved inside it.
+    var workMinutes: Int
     var priority: TaskPriority
+    /// Flexible, non-focus work longer than the cap. Placement records each piece, not one run.
+    var splitsLongWork: Bool
 }
 
 enum ScheduleLayout {
@@ -20,6 +25,13 @@ enum ScheduleLayout {
         return max(5, explicit ?? 30)
     }
 
+    /// Reservation length. A flexible work block over two hours keeps its work minutes and gains a 15-minute break.
+    static func clockSpan(explicit: Int?, focus: FocusSettings?, fixed: Bool, title: String) -> Int {
+        let work = blockMinutes(explicit: explicit, focus: focus)
+        guard focus == nil, !fixed, FocusEngine.countsAsWork(title) else { return work }
+        return work + FocusEngine.breakPadding(workMinutes: work)
+    }
+
     static func requests(from data: AppData, date: String) -> [ScheduleRequest] {
         var items: [ScheduleRequest] = []
         for habit in data.habits where matchesSchedule(
@@ -29,16 +41,15 @@ enum ScheduleLayout {
             weekdays: habit.repeatWeekdays,
             dueDate: nil
         ) {
-            items.append(
-                ScheduleRequest(
-                    id: "routine|\(habit.id)",
-                    title: habit.name,
-                    time: habit.time,
-                    period: habit.resolvedPeriod,
-                    durationMinutes: blockMinutes(explicit: habit.durationMinutes, focus: habit.focusSettings),
-                    priority: habit.priority
-                )
-            )
+            items.append(request(
+                id: "routine|\(habit.id)",
+                title: habit.name,
+                time: habit.time,
+                period: habit.resolvedPeriod,
+                explicit: habit.durationMinutes,
+                focus: habit.focusSettings,
+                priority: habit.priority
+            ))
         }
         for activity in data.activities where !DayPlanEngine.isPlanGenerated(activity) && activity.bucket != "someday" && matchesSchedule(
             repeat: activity.repeat,
@@ -47,18 +58,40 @@ enum ScheduleLayout {
             weekdays: activity.repeatWeekdays,
             dueDate: activity.dueDate
         ) {
-            items.append(
-                ScheduleRequest(
-                    id: "activity|\(activity.id)",
-                    title: activity.title,
-                    time: activity.time,
-                    period: activity.resolvedPeriod,
-                    durationMinutes: blockMinutes(explicit: activity.durationMinutes, focus: activity.focusSettings),
-                    priority: activity.priority
-                )
-            )
+            items.append(request(
+                id: "activity|\(activity.id)",
+                title: activity.title,
+                time: activity.time,
+                period: activity.resolvedPeriod,
+                explicit: activity.durationMinutes,
+                focus: activity.focusSettings,
+                priority: activity.priority
+            ))
         }
         return items
+    }
+
+    private static func request(
+        id: String,
+        title: String,
+        time: String?,
+        period: DayPeriod,
+        explicit: Int?,
+        focus: FocusSettings?,
+        priority: TaskPriority
+    ) -> ScheduleRequest {
+        let fixed = minutesFromClock(time) != nil
+        let work = blockMinutes(explicit: explicit, focus: focus)
+        return ScheduleRequest(
+            id: id,
+            title: title,
+            time: time,
+            period: period,
+            durationMinutes: clockSpan(explicit: explicit, focus: focus, fixed: fixed, title: title),
+            workMinutes: work,
+            priority: priority,
+            splitsLongWork: focus == nil && !fixed && FocusEngine.countsAsWork(title) && work > FocusEngine.workCapMinutes
+        )
     }
 
     static func eventBusy(_ events: [CalendarEvent], date: String) -> [(Int, Int)] {
@@ -77,14 +110,36 @@ enum ScheduleLayout {
         }
     }
 
+    /// Generated deep-work and goal blocks already on a saved plan. Flexible items leave them a real break.
+    static func generatedWork(_ plan: AppliedDayPlan?) -> [(Int, Int)] {
+        (plan?.blocks ?? []).compactMap { block in
+            guard FocusEngine.isGeneratedWorkTitle(block.title), let start = minutesFromClock(block.time) else { return nil }
+            return (start, start + max(1, block.minutes))
+        }
+    }
+
     /// Places every request on the clock. Period-only items land inside morning, afternoon, or evening.
-    static func placedStarts(_ requests: [ScheduleRequest], extraBusy: [(Int, Int)] = []) -> [String: Int] {
+    static func placedStarts(
+        _ requests: [ScheduleRequest],
+        extraBusy: [(Int, Int)] = [],
+        workRuns: [(Int, Int)] = []
+    ) -> [String: Int] {
         var busy = extraBusy
         var placed: [String: Int] = [:]
+        var openWork = workRuns
 
         func take(_ item: ScheduleRequest, start: Int) {
             placed[item.id] = start
             busy.append((start, start + max(1, item.durationMinutes)))
+            let fixed = minutesFromClock(item.time) != nil
+            guard !fixed, FocusEngine.countsAsWork(item.title) else { return }
+            if item.splitsLongWork {
+                for segment in FocusEngine.workSegments(workMinutes: item.workMinutes) {
+                    openWork.append((start + segment.offset, start + segment.offset + segment.minutes))
+                }
+            } else {
+                openWork.append((start, start + max(1, item.workMinutes)))
+            }
         }
 
         let fixed = requests.filter { minutesFromClock($0.time) != nil }
@@ -113,15 +168,60 @@ enum ScheduleLayout {
 
         for item in ordered {
             let window = periodWindow(item.period, awake: bounds)
-            let start = placeStart(
+            var start = placeStart(
                 window: window,
                 duration: item.durationMinutes,
                 busy: busy,
                 hardEnd: bounds.end
             )
+            if FocusEngine.countsAsWork(item.title), minutesFromClock(item.time) == nil {
+                start = separatedOpenWork(
+                    start,
+                    work: item.workMinutes,
+                    span: item.durationMinutes,
+                    runs: openWork,
+                    busy: busy
+                )
+            }
             take(item, start: start)
         }
         return placed
+    }
+
+    /// Shift planner-placed work so it does not extend a flexible or generated run past two hours.
+    private static func separatedOpenWork(
+        _ start: Int,
+        work: Int,
+        span: Int,
+        runs: [(Int, Int)],
+        busy: [(Int, Int)]
+    ) -> Int {
+        var cursor = start
+        for _ in 0 ..< 8 {
+            guard let run = openRun(endingAtOrBefore: cursor, work: runs) else { return cursor }
+            let gap = cursor - run.1
+            if gap >= FocusEngine.minimumBreakMinutes || run.1 - run.0 + work <= FocusEngine.workCapMinutes {
+                return cursor
+            }
+            let shifted = run.1 + FocusEngine.minimumBreakMinutes
+            guard let next = firstOpening(start: shifted, end: 24 * 60, duration: max(1, span), busy: busy), next != cursor else {
+                return cursor
+            }
+            cursor = next
+        }
+        return cursor
+    }
+
+    private static func openRun(endingAtOrBefore start: Int, work: [(Int, Int)]) -> (Int, Int)? {
+        var runs: [(Int, Int)] = []
+        for span in work.sorted(by: { $0.0 < $1.0 }) {
+            if let last = runs.last, span.0 - last.1 < FocusEngine.minimumBreakMinutes {
+                runs[runs.count - 1].1 = max(last.1, span.1)
+            } else {
+                runs.append(span)
+            }
+        }
+        return runs.filter { $0.1 <= start }.max(by: { $0.1 < $1.1 })
     }
 
     static func fillerItems(around items: [DayItem]) -> [DayItem] {

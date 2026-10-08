@@ -63,15 +63,36 @@ enum DayPlanEngine {
         }
 
         func place(_ title: String, preferred: Int, minutes: Int) {
+            let generated = FocusEngine.isGeneratedWorkTitle(title)
+            let segments: [(offset: Int, minutes: Int)] = generated
+                ? FocusEngine.workSegments(workMinutes: minutes)
+                : [(offset: 0, minutes: minutes)]
+            var cursor = preferred
+            for (index, segment) in segments.enumerated() {
+                let start = placeChunk(title, preferred: cursor, minutes: segment.minutes, generated: generated)
+                guard index < segments.count - 1 else { continue }
+                let breakStart = start + segment.minutes
+                let breakEnd = breakStart + FocusEngine.minimumBreakMinutes
+                if !busy.contains(where: { breakStart < $0.1 && breakEnd > $0.0 }) {
+                    slots.append(("Break", clockFromMinutes(breakStart), FocusEngine.minimumBreakMinutes, nil))
+                    busy.append((breakStart, breakEnd))
+                    busy.sort { $0.0 < $1.0 }
+                }
+                cursor = breakEnd
+            }
+        }
+
+        func placeChunk(_ title: String, preferred: Int, minutes: Int, generated: Bool) -> Int {
             var start = firstFree(preferred, duration: minutes, busy: busy) ?? preferred
-            if isGeneratedWorkTitle(title) {
+            if generated {
                 start = separatedFromWorkRun(start, minutes: minutes, busy: busy, work: work)
             }
             slots.append((title, clockFromMinutes(start), minutes, nil))
             let span = (start, start + minutes)
             busy.append(span)
             busy.sort { $0.0 < $1.0 }
-            if isGeneratedWorkTitle(title) { work.append(span) }
+            if generated { work.append(span) }
+            return start
         }
 
         if dailyFoodTotals(data.foodLogs, date: date).count == 0 {
@@ -189,7 +210,12 @@ enum DayPlanEngine {
             dueDate: nil
         ) {
             guard let start = clocks["routine|\(habit.id)"] else { continue }
-            let duration = ScheduleLayout.blockMinutes(explicit: habit.durationMinutes, focus: habit.focusSettings)
+            let duration = ScheduleLayout.clockSpan(
+                explicit: habit.durationMinutes,
+                focus: habit.focusSettings,
+                fixed: minutesFromClock(habit.time) != nil,
+                title: habit.name
+            )
             anchors.append(
                 Anchor(
                     title: habit.name,
@@ -208,7 +234,12 @@ enum DayPlanEngine {
             dueDate: activity.dueDate
         ) {
             guard let start = clocks["activity|\(activity.id)"] else { continue }
-            let duration = ScheduleLayout.blockMinutes(explicit: activity.durationMinutes, focus: activity.focusSettings)
+            let duration = ScheduleLayout.clockSpan(
+                explicit: activity.durationMinutes,
+                focus: activity.focusSettings,
+                fixed: minutesFromClock(activity.time) != nil,
+                title: activity.title
+            )
             anchors.append(
                 Anchor(
                     title: activity.title,
@@ -277,25 +308,12 @@ enum DayPlanEngine {
         }
     }
 
-    private static func isGeneratedWorkTitle(_ title: String) -> Bool {
-        let name = title.lowercased()
-        return name == "deep work"
-            || name == "work on"
-            || name.hasPrefix("work on ")
-            || name == "more time on"
-            || name.hasPrefix("more time on ")
-    }
-
     /// Desk work already on the clock. Rest, meals, sleep, and travel do not extend the run.
     private static func isWorkTitle(_ title: String) -> Bool {
-        if FocusEngine.isRestOverride(title) { return false }
-        if ScheduleLayout.isWakeTitle(title) || ScheduleLayout.isSleepTitle(title) { return false }
-        let name = title.lowercased()
-        if name.hasPrefix("commute") || name == "wrap the day" { return false }
-        return true
+        FocusEngine.countsAsWork(title)
     }
 
-    /// Shift generated work so it is not flush with a run that would pass two hours.
+    /// Shift generated work so a run that would pass two hours gets a 15-minute break on either side.
     private static func separatedFromWorkRun(
         _ start: Int,
         minutes: Int,
@@ -303,28 +321,65 @@ enum DayPlanEngine {
         work: [(Int, Int)]
     ) -> Int {
         var cursor = start
-        for _ in 0 ..< 8 {
-            guard let run = continuousWorkRun(endingAtOrBefore: cursor, work: work) else { return cursor }
-            let gap = cursor - run.1
-            if gap >= 15 || run.1 - run.0 + minutes <= FocusEngine.workCapMinutes { return cursor }
-            let shifted = run.1 + 15
-            let next = firstFree(shifted, duration: minutes, busy: busy) ?? shifted
-            if next == cursor { return cursor }
-            cursor = next
+        for _ in 0 ..< 12 {
+            let end = cursor + minutes
+            let runs = mergedWorkRuns(work)
+            if let ahead = nearestAheadConflict(end: end, minutes: minutes, runs: runs) {
+                let gap = max(0, ahead.0 - end)
+                let earlier = cursor - (FocusEngine.minimumBreakMinutes - gap)
+                if gap >= 0, ahead.0 >= end, earlier >= 0, earlier != cursor, !overlaps(earlier, minutes, busy) {
+                    cursor = earlier
+                    continue
+                }
+                let shifted = ahead.1 + FocusEngine.minimumBreakMinutes
+                let next = firstFree(shifted, duration: minutes, busy: busy) ?? shifted
+                if next == cursor { return cursor }
+                cursor = next
+                continue
+            }
+            if let behind = runs.filter({ $0.1 <= cursor }).max(by: { $0.1 < $1.1 }) {
+                let gap = cursor - behind.1
+                if gap < FocusEngine.minimumBreakMinutes, behind.1 - behind.0 + minutes > FocusEngine.workCapMinutes {
+                    let shifted = behind.1 + FocusEngine.minimumBreakMinutes
+                    let next = firstFree(shifted, duration: minutes, busy: busy) ?? shifted
+                    if next == cursor { return cursor }
+                    cursor = next
+                    continue
+                }
+            }
+            return cursor
         }
         return cursor
     }
 
-    private static func continuousWorkRun(endingAtOrBefore start: Int, work: [(Int, Int)]) -> (Int, Int)? {
+    private static func nearestAheadConflict(end: Int, minutes: Int, runs: [(Int, Int)]) -> (Int, Int)? {
+        var best: (Int, Int)?
+        for run in runs {
+            let overlaps = end > run.0 && end - minutes < run.1
+            let gap = run.0 - end
+            let flush = gap >= 0 && gap < FocusEngine.minimumBreakMinutes
+            guard overlaps || flush else { continue }
+            guard overlaps || run.1 - run.0 + minutes > FocusEngine.workCapMinutes else { continue }
+            if best == nil || run.0 < best!.0 { best = run }
+        }
+        return best
+    }
+
+    private static func mergedWorkRuns(_ work: [(Int, Int)]) -> [(Int, Int)] {
         var runs: [(Int, Int)] = []
         for span in work.sorted(by: { $0.0 < $1.0 }) {
-            if let last = runs.last, span.0 - last.1 < 15 {
+            if let last = runs.last, span.0 - last.1 < FocusEngine.minimumBreakMinutes {
                 runs[runs.count - 1].1 = max(last.1, span.1)
             } else {
                 runs.append(span)
             }
         }
-        return runs.filter { $0.1 <= start }.max(by: { $0.1 < $1.1 })
+        return runs
+    }
+
+    private static func overlaps(_ start: Int, _ duration: Int, _ busy: [(Int, Int)]) -> Bool {
+        let end = start + duration
+        return busy.contains { start < $0.1 && end > $0.0 }
     }
 
     private static func firstFree(_ preferred: Int, duration: Int, busy: [(Int, Int)]) -> Int? {

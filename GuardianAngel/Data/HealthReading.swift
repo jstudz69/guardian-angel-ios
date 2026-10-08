@@ -560,10 +560,10 @@ enum HealthReadingBuilder {
         Int(min(100, max(0, n)).rounded())
     }
 
-    /// HealthKit `physicalEffort` is kJ/hr·kg. 1 MET ≈ 4.184 kJ/hr·kg. Map onto the 0–10 load the strain/stress formulas were written for.
+    /// Stored `physicalEffort` is HealthKit kcal/hr·kg (METs). Map onto the 0–10 load the strain/stress formulas were written for.
     private static func effortScore10(_ physicalEffort: Double?) -> Double {
         guard let physicalEffort, physicalEffort > 0 else { return 0 }
-        return min(10, max(0, physicalEffort / 4.184))
+        return min(10, max(0, physicalEffort))
     }
 
     private static func stressFromPhysicalEffort(_ physicalEffort: Double) -> Int {

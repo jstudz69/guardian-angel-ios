@@ -78,7 +78,8 @@ enum FocusEngine {
     static let minimumFocusMinutes = 10
     /// Focus plus rests shorter than this counts as one run. A longer pause resets it.
     static let workCapMinutes = 120
-    private static let realBreakMinutes = 15
+    /// A pause at least this long resets a work run. Shorter pomodoro rests do not.
+    static let minimumBreakMinutes = 15
     private static let restOverrideTokens: Set<String> = [
         "lunch", "rest", "break", "nap", "dinner", "breakfast", "brunch", "supper"
     ]
@@ -87,6 +88,47 @@ enum FocusEngine {
     static func isRestOverride(_ title: String) -> Bool {
         let tokens = title.lowercased().split { !$0.isLetter }.map(String.init)
         return tokens.contains { restOverrideTokens.contains($0) }
+    }
+
+    /// Desk work on the clock. Meals, sleep, and travel do not extend a work run.
+    static func countsAsWork(_ title: String) -> Bool {
+        if isRestOverride(title) { return false }
+        if ScheduleLayout.isWakeTitle(title) || ScheduleLayout.isSleepTitle(title) { return false }
+        let name = title.lowercased()
+        if name.hasPrefix("commute") || name == "wrap the day" { return false }
+        return true
+    }
+
+    static func isGeneratedWorkTitle(_ title: String) -> Bool {
+        let name = title.lowercased()
+        return name == "deep work"
+            || name == "work on"
+            || name.hasPrefix("work on ")
+            || name == "more time on"
+            || name.hasPrefix("more time on ")
+    }
+
+    /// Work longer than the cap, split into segments with a real break between them.
+    static func workSegments(workMinutes: Int) -> [(offset: Int, minutes: Int)] {
+        let work = max(0, workMinutes)
+        guard work > workCapMinutes else { return [(0, max(work, 1))] }
+        var segments: [(Int, Int)] = []
+        var offset = 0
+        var left = work
+        while left > 0 {
+            let chunk = min(workCapMinutes, left)
+            segments.append((offset, chunk))
+            offset += chunk
+            left -= chunk
+            if left > 0 { offset += minimumBreakMinutes }
+        }
+        return segments
+    }
+
+    static func breakPadding(workMinutes: Int) -> Int {
+        let segments = workSegments(workMinutes: workMinutes)
+        guard let last = segments.last else { return 0 }
+        return max(0, last.offset + last.minutes - max(workMinutes, 1))
     }
 
     static func blocks(
@@ -148,7 +190,7 @@ enum FocusEngine {
             var cursor = gap.0
             if let lastEnd {
                 let hole = gap.0 - lastEnd
-                if hole >= realBreakMinutes { continuous = 0 }
+                if hole >= minimumBreakMinutes { continuous = 0 }
                 if needLongBreak, let brk = settings.breakMinutes, hole >= brk {
                     needLongBreak = false
                 }
@@ -157,7 +199,7 @@ enum FocusEngine {
             while cursor < gap.1 {
                 let remaining = gap.1 - cursor
                 let focusLen = min(settings.focusMinutes, remaining)
-                let capBreak = max(realBreakMinutes, settings.breakMinutes ?? realBreakMinutes)
+                let capBreak = max(minimumBreakMinutes, settings.breakMinutes ?? minimumBreakMinutes)
                 if focusLen >= minimumFocusMinutes, continuous + focusLen > workCapMinutes {
                     needLongBreak = true
                 }
@@ -171,7 +213,7 @@ enum FocusEngine {
                         cursor += brk
                         lastEnd = cursor
                         needLongBreak = false
-                        if brk >= realBreakMinutes {
+                        if brk >= minimumBreakMinutes {
                             continuous = 0
                         } else {
                             continuous += brk
@@ -202,7 +244,7 @@ enum FocusEngine {
                     emit(.rest, start: cursor, minutes: restLen, sprint: sprints)
                     cursor += restLen
                     lastEnd = cursor
-                    if restLen >= realBreakMinutes {
+                    if restLen >= minimumBreakMinutes {
                         continuous = 0
                     } else {
                         continuous += restLen
