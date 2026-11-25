@@ -1,3 +1,4 @@
+import MapKit
 import SwiftUI
 import UIKit
 
@@ -232,6 +233,131 @@ struct NightField: View {
         .background(Theme.fill)
         .foregroundStyle(Theme.text)
         .tint(Theme.lime)
+    }
+}
+
+struct AddressField: View {
+    var title: String
+    @Binding var text: String
+
+    @State private var completer = AddressCompleter()
+    @State private var suppress = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            TextField(title, text: $text)
+                .padding(14)
+                .background(Theme.fill)
+                .foregroundStyle(Theme.text)
+                .tint(Theme.lime)
+                .onChange(of: text) { _, newValue in
+                    if suppress {
+                        suppress = false
+                        return
+                    }
+                    completer.update(newValue)
+                }
+            if text.count >= 2 {
+                ForEach(completer.results, id: \.line) { result in
+                    Button {
+                        Task { await choose(result) }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(result.title)
+                                .font(.system(size: 14))
+                                .foregroundStyle(Theme.text)
+                            if !result.subtitle.isEmpty {
+                                Text(result.subtitle)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Theme.muted)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .background(Theme.fill)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .task {
+            if let fix = await TravelOrigin.shared.currentFix() {
+                completer.bias(around: fix.coordinate)
+            }
+        }
+    }
+
+    private func choose(_ result: MKLocalSearchCompletion) async {
+        let request = MKLocalSearch.Request(completion: result)
+        var resolved = result.line
+        if let item = try? await MKLocalSearch(request: request).start().mapItems.first {
+            let line = AddressField.line(item)
+            if !line.isEmpty { resolved = line }
+        }
+        completer.results = []
+        guard text != resolved else { return }
+        suppress = true
+        text = resolved
+    }
+
+    private static func line(_ item: MKMapItem) -> String {
+        let place = item.placemark
+        let street = [place.subThoroughfare, place.thoroughfare].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+        let city = [place.locality, place.administrativeArea, place.postalCode].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " ")
+        let parts = [street.isEmpty ? place.name : street, city].compactMap { $0 }.filter { !$0.isEmpty }
+        if !parts.isEmpty { return parts.joined(separator: ", ") }
+        return place.title ?? item.name ?? ""
+    }
+}
+
+@MainActor
+@Observable
+final class AddressCompleter: NSObject, MKLocalSearchCompleterDelegate {
+    var results: [MKLocalSearchCompletion] = []
+    private let completer = MKLocalSearchCompleter()
+
+    override init() {
+        super.init()
+        completer.delegate = self
+        completer.resultTypes = .address
+    }
+
+    func update(_ query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 2 else {
+            results = []
+            completer.queryFragment = ""
+            return
+        }
+        completer.queryFragment = trimmed
+    }
+
+    func bias(around coordinate: CLLocationCoordinate2D) {
+        completer.region = MKCoordinateRegion(
+            center: coordinate,
+            latitudinalMeters: 40_000,
+            longitudinalMeters: 40_000
+        )
+    }
+
+    nonisolated func completerDidUpdateResults(_ completer: MKLocalSearchCompleter) {
+        let found = Array(completer.results.prefix(5))
+        Task { @MainActor in
+            self.results = found
+        }
+    }
+
+    nonisolated func completer(_ completer: MKLocalSearchCompleter, didFailWithError error: Error) {
+        Task { @MainActor in
+            self.results = []
+        }
+    }
+}
+
+private extension MKLocalSearchCompletion {
+    var line: String {
+        subtitle.isEmpty ? title : "\(title), \(subtitle)"
     }
 }
 

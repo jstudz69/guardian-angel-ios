@@ -112,9 +112,23 @@ enum ScheduleLayout {
 
     /// Generated deep-work and goal blocks already on a saved plan. Flexible items leave them a real break.
     static func generatedWork(_ plan: AppliedDayPlan?) -> [(Int, Int)] {
+        planWork(plan)
+    }
+
+    /// Plan blocks that count as work, so a later flexible block does not sit flush against them.
+    static func planWork(_ plan: AppliedDayPlan?) -> [(Int, Int)] {
         (plan?.blocks ?? []).compactMap { block in
-            guard FocusEngine.isGeneratedWorkTitle(block.title), let start = minutesFromClock(block.time) else { return nil }
+            guard FocusEngine.countsAsWork(block.title), let start = minutesFromClock(block.time) else { return nil }
             return (start, start + max(1, block.minutes))
+        }
+    }
+
+    static func calendarWork(_ events: [CalendarEvent], date: String) -> [(Int, Int)] {
+        events.compactMap { event in
+            guard event.localDayKey == date, !event.allDay, FocusEngine.countsAsWork(event.summary) else { return nil }
+            guard let start = event.startMinutes else { return nil }
+            let end = event.endMinutes ?? (start + (event.durationMinutes ?? 30))
+            return (start, max(start + 15, end))
         }
     }
 
@@ -131,11 +145,10 @@ enum ScheduleLayout {
         func take(_ item: ScheduleRequest, start: Int) {
             placed[item.id] = start
             busy.append((start, start + max(1, item.durationMinutes)))
-            let fixed = minutesFromClock(item.time) != nil
-            guard !fixed, FocusEngine.countsAsWork(item.title) else { return }
+            guard FocusEngine.countsAsWork(item.title) else { return }
             if item.splitsLongWork {
                 for segment in FocusEngine.workSegments(workMinutes: item.workMinutes) {
-                    openWork.append((start + segment.offset, start + segment.offset + segment.minutes))
+                    openWork.append((start + segment.0, start + segment.0 + segment.1))
                 }
             } else {
                 openWork.append((start, start + max(1, item.workMinutes)))
@@ -175,10 +188,14 @@ enum ScheduleLayout {
                 hardEnd: bounds.end
             )
             if FocusEngine.countsAsWork(item.title), minutesFromClock(item.time) == nil {
-                start = separatedOpenWork(
+                let segments = item.splitsLongWork
+                    ? FocusEngine.workSegments(workMinutes: item.workMinutes)
+                    : [(0, max(1, item.workMinutes))]
+                start = separatedStart(
                     start,
-                    work: item.workMinutes,
-                    span: item.durationMinutes,
+                    leading: segments.first?.1 ?? item.workMinutes,
+                    trailing: segments.last?.1 ?? item.workMinutes,
+                    span: max(1, item.durationMinutes),
                     runs: openWork,
                     busy: busy
                 )
@@ -188,31 +205,55 @@ enum ScheduleLayout {
         return placed
     }
 
-    /// Shift planner-placed work so it does not extend a flexible or generated run past two hours.
-    private static func separatedOpenWork(
+    /// Slide movable work so it does not extend a run past two hours. Looks behind and ahead.
+    static func separatedStart(
         _ start: Int,
-        work: Int,
+        leading: Int,
+        trailing: Int,
         span: Int,
         runs: [(Int, Int)],
         busy: [(Int, Int)]
     ) -> Int {
-        var cursor = start
-        for _ in 0 ..< 8 {
-            guard let run = openRun(endingAtOrBefore: cursor, work: runs) else { return cursor }
-            let gap = cursor - run.1
-            if gap >= FocusEngine.minimumBreakMinutes || run.1 - run.0 + work <= FocusEngine.workCapMinutes {
-                return cursor
+        var cursor = max(0, start)
+        let span = max(1, span)
+        let leading = max(1, leading)
+        let trailing = max(1, trailing)
+        for _ in 0 ..< 12 {
+            let merged = mergedRuns(runs)
+            if let behind = merged.filter({ $0.1 <= cursor }).max(by: { $0.1 < $1.1 }) {
+                let gap = cursor - behind.1
+                if gap < FocusEngine.minimumBreakMinutes, behind.1 - behind.0 + leading > FocusEngine.workCapMinutes {
+                    let shifted = behind.1 + FocusEngine.minimumBreakMinutes
+                    guard let next = firstOpening(start: shifted, end: 24 * 60, duration: span, busy: busy), next != cursor else {
+                        return cursor
+                    }
+                    cursor = next
+                    continue
+                }
             }
-            let shifted = run.1 + FocusEngine.minimumBreakMinutes
-            guard let next = firstOpening(start: shifted, end: 24 * 60, duration: max(1, span), busy: busy), next != cursor else {
-                return cursor
+            let end = cursor + span
+            if let ahead = nearestAhead(end: end, trailing: trailing, span: span, runs: merged) {
+                let earlier = ahead.0 - span - FocusEngine.minimumBreakMinutes
+                if earlier >= 0,
+                   earlier != cursor,
+                   !rangeOverlaps(earlier, span, busy),
+                   !runsPastCap(earlier, leading: leading, runs: merged) {
+                    cursor = earlier
+                    continue
+                }
+                let shifted = ahead.1 + FocusEngine.minimumBreakMinutes
+                guard let next = firstOpening(start: shifted, end: 24 * 60, duration: span, busy: busy), next != cursor else {
+                    return cursor
+                }
+                cursor = next
+                continue
             }
-            cursor = next
+            return cursor
         }
         return cursor
     }
 
-    private static func openRun(endingAtOrBefore start: Int, work: [(Int, Int)]) -> (Int, Int)? {
+    private static func mergedRuns(_ work: [(Int, Int)]) -> [(Int, Int)] {
         var runs: [(Int, Int)] = []
         for span in work.sorted(by: { $0.0 < $1.0 }) {
             if let last = runs.last, span.0 - last.1 < FocusEngine.minimumBreakMinutes {
@@ -221,7 +262,240 @@ enum ScheduleLayout {
                 runs.append(span)
             }
         }
-        return runs.filter { $0.1 <= start }.max(by: { $0.1 < $1.1 })
+        return runs
+    }
+
+    private static func nearestAhead(end: Int, trailing: Int, span: Int, runs: [(Int, Int)]) -> (Int, Int)? {
+        var best: (Int, Int)?
+        let start = end - span
+        for run in runs {
+            let overlaps = end > run.0 && start < run.1
+            let gap = run.0 - end
+            let flush = gap >= 0 && gap < FocusEngine.minimumBreakMinutes
+            guard overlaps || flush else { continue }
+            guard overlaps || run.1 - run.0 + trailing > FocusEngine.workCapMinutes else { continue }
+            if best == nil || run.0 < best!.0 { best = run }
+        }
+        return best
+    }
+
+    private static func runsPastCap(_ start: Int, leading: Int, runs: [(Int, Int)]) -> Bool {
+        guard let behind = runs.filter({ $0.1 <= start }).max(by: { $0.1 < $1.1 }) else { return false }
+        let gap = start - behind.1
+        return gap < FocusEngine.minimumBreakMinutes && behind.1 - behind.0 + leading > FocusEngine.workCapMinutes
+    }
+
+    private static func rangeOverlaps(_ start: Int, _ duration: Int, _ busy: [(Int, Int)]) -> Bool {
+        let end = start + max(1, duration)
+        return busy.contains { start < $0.1 && end > $0.0 }
+    }
+
+    /// Pull stacked work apart when a block can move. A pinned clock stays put.
+    static func capAdjacentWork(_ items: [DayItem]) -> [DayItem] {
+        var items = items
+        for _ in 0 ..< 8 {
+            guard let shift = proposedCapShift(items) else { break }
+            items = apply(shift, to: items)
+        }
+        return stampCapBreaks(items)
+    }
+
+    private struct CapShift {
+        var ids: Set<String>
+        var delta: Int
+        var breakAt: Int
+    }
+
+    private static func proposedCapShift(_ items: [DayItem]) -> CapShift? {
+        let ordered = items.sorted { ($0.time ?? "99") < ($1.time ?? "99") }
+        var load = 0
+        var previousEnd: Int?
+        var movable: (ids: Set<String>, start: Int, end: Int)?
+
+        for item in ordered {
+            guard let start = minutesFromClock(item.time) else { continue }
+            let minutes = max(1, item.durationMinutes ?? 0)
+            let end = start + minutes
+            let gap = previousEnd.map { start - $0 } ?? 24 * 60
+            if gap >= FocusEngine.minimumBreakMinutes {
+                load = 0
+                movable = nil
+            }
+            if !holdsWork(item) {
+                if minutes >= FocusEngine.minimumBreakMinutes {
+                    load = 0
+                    movable = nil
+                }
+                previousEnd = max(previousEnd ?? end, end)
+                continue
+            }
+            if load > 0, load + minutes > FocusEngine.workCapMinutes, gap < FocusEngine.minimumBreakMinutes {
+                let ids = groupIDs(item, in: items)
+                if !item.pinnedClock, let bounds = groupBounds(ids, in: items) {
+                    let preferred = (previousEnd ?? start) + FocusEngine.minimumBreakMinutes
+                    if let fitted = fittedStart(preferred, duration: bounds.end - bounds.start, ignoring: ids, items: items),
+                       fitted != bounds.start {
+                        return CapShift(ids: ids, delta: fitted - bounds.start, breakAt: previousEnd ?? start)
+                    }
+                } else if let movable, let fitted = relocate(movable, after: end, items: items) {
+                    return fitted
+                }
+                load += minutes
+            } else {
+                load += minutes
+                if !item.pinnedClock {
+                    let ids = groupIDs(item, in: items)
+                    if movable?.ids != ids, let bounds = groupBounds(ids, in: items) {
+                        movable = (ids, bounds.start, bounds.end)
+                    }
+                }
+            }
+            previousEnd = end
+        }
+        return nil
+    }
+
+    private static func relocate(
+        _ movable: (ids: Set<String>, start: Int, end: Int),
+        after pinnedEnd: Int,
+        items: [DayItem]
+    ) -> CapShift? {
+        let gap = FocusEngine.minimumBreakMinutes
+        let earlier = movable.start - gap
+        if earlier >= 0, !groupOverlaps(movable.ids, start: earlier, end: movable.end - gap, items: items) {
+            return CapShift(ids: movable.ids, delta: -gap, breakAt: movable.end - gap)
+        }
+        let duration = movable.end - movable.start
+        guard let fitted = fittedStart(pinnedEnd + gap, duration: duration, ignoring: movable.ids, items: items),
+              fitted != movable.start
+        else { return nil }
+        return CapShift(ids: movable.ids, delta: fitted - movable.start, breakAt: pinnedEnd)
+    }
+
+    private static func apply(_ shift: CapShift, to items: [DayItem]) -> [DayItem] {
+        var items = items
+        for index in items.indices where shift.ids.contains(items[index].id) {
+            guard let start = minutesFromClock(items[index].time) else { continue }
+            items[index].time = clockFromMinutes(start + shift.delta)
+        }
+        let breakEnd = shift.breakAt + FocusEngine.minimumBreakMinutes
+        let covered = items.contains { item in
+            guard let start = minutesFromClock(item.time) else { return false }
+            let end = start + max(1, item.durationMinutes ?? 0)
+            return start < breakEnd && end > shift.breakAt && !shift.ids.contains(item.id)
+        }
+        if !covered {
+            items.append(
+                DayItem(
+                    id: "cap-break-\(shift.breakAt)",
+                    kind: "break",
+                    title: "Break",
+                    time: clockFromMinutes(shift.breakAt),
+                    location: nil,
+                    completed: false,
+                    completable: false,
+                    durationMinutes: FocusEngine.minimumBreakMinutes,
+                    pinnedClock: true
+                )
+            )
+        }
+        return items
+    }
+
+    /// Turn a bare 15-minute hole between two long work runs into a labeled break.
+    private static func stampCapBreaks(_ items: [DayItem]) -> [DayItem] {
+        var items = items
+        let work = items
+            .filter(holdsWork)
+            .sorted { ($0.time ?? "99") < ($1.time ?? "99") }
+        for pair in zip(work, work.dropFirst()) {
+            guard let leftEnd = minutesFromClock(pair.0.time).map({ $0 + max(1, pair.0.durationMinutes ?? 0) }),
+                  let rightStart = minutesFromClock(pair.1.time)
+            else { continue }
+            let gap = rightStart - leftEnd
+            guard gap >= FocusEngine.minimumBreakMinutes, gap < 40 else { continue }
+            let left = max(1, pair.0.durationMinutes ?? 0)
+            let right = max(1, pair.1.durationMinutes ?? 0)
+            guard left + right > FocusEngine.workCapMinutes else { continue }
+            let occupied = items.contains { item in
+                guard let start = minutesFromClock(item.time) else { return false }
+                let end = start + max(1, item.durationMinutes ?? 0)
+                return start < leftEnd + FocusEngine.minimumBreakMinutes && end > leftEnd
+            }
+            if occupied { continue }
+            items.append(
+                DayItem(
+                    id: "cap-break-\(leftEnd)",
+                    kind: "break",
+                    title: "Break",
+                    time: clockFromMinutes(leftEnd),
+                    location: nil,
+                    completed: false,
+                    completable: false,
+                    durationMinutes: FocusEngine.minimumBreakMinutes,
+                    pinnedClock: true
+                )
+            )
+        }
+        return items
+    }
+
+    private static func holdsWork(_ item: DayItem) -> Bool {
+        switch item.kind {
+        case "sleep", "relaxation", "break":
+            return false
+        case "rest":
+            return (item.durationMinutes ?? 0) < FocusEngine.minimumBreakMinutes
+        default:
+            if FocusEngine.isRestOverride(item.title) { return false }
+            return FocusEngine.countsAsWork(item.title)
+        }
+    }
+
+    private static func groupIDs(_ item: DayItem, in items: [DayItem]) -> Set<String> {
+        let key = item.parentId ?? item.id
+        var ids: Set<String> = [item.id, key]
+        for other in items where other.id == key || other.parentId == key || other.parentId == item.id {
+            ids.insert(other.id)
+        }
+        return ids
+    }
+
+    private static func groupBounds(_ ids: Set<String>, in items: [DayItem]) -> (start: Int, end: Int)? {
+        let spans = items.compactMap { item -> (Int, Int)? in
+            guard ids.contains(item.id), let start = minutesFromClock(item.time) else { return nil }
+            return (start, start + max(1, item.durationMinutes ?? 0))
+        }
+        guard let start = spans.map(\.0).min(), let end = spans.map(\.1).max(), end > start else { return nil }
+        return (start, end)
+    }
+
+    private static func fittedStart(_ preferred: Int, duration: Int, ignoring: Set<String>, items: [DayItem]) -> Int? {
+        var cursor = max(0, preferred)
+        let duration = max(1, duration)
+        for _ in 0 ..< 48 {
+            if cursor > 22 * 60 { return nil }
+            if !groupOverlaps(ignoring, start: cursor, end: cursor + duration, items: items) {
+                return cursor
+            }
+            let hit = items.compactMap { item -> Int? in
+                guard !ignoring.contains(item.id), let start = minutesFromClock(item.time) else { return nil }
+                let end = start + max(1, item.durationMinutes ?? 0)
+                guard cursor < end, cursor + duration > start else { return nil }
+                return end
+            }.max() ?? (cursor + 1)
+            if hit <= cursor { return nil }
+            cursor = hit
+        }
+        return nil
+    }
+
+    private static func groupOverlaps(_ ids: Set<String>, start: Int, end: Int, items: [DayItem]) -> Bool {
+        items.contains { item in
+            guard !ids.contains(item.id), let itemStart = minutesFromClock(item.time) else { return false }
+            let itemEnd = itemStart + max(1, item.durationMinutes ?? 0)
+            return start < itemEnd && end > itemStart
+        }
     }
 
     static func fillerItems(around items: [DayItem]) -> [DayItem] {

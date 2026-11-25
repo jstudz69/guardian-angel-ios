@@ -179,7 +179,7 @@ struct RoutineEditor: View {
                         .background(Theme.fill)
                     }
                     .buttonStyle(.plain)
-                    NightField(title: "Location (optional)", text: $location)
+                    AddressField(title: "Location (optional)", text: $location)
 
                     fieldLabel("Linked goal")
                     Menu {

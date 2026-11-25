@@ -377,6 +377,8 @@ struct DayItem: Identifiable {
     var sprintIndex: Int? = nil
     var sprintTotal: Int? = nil
     var goalId: String? = nil
+    /// A clock the user set, or a calendar event. The cap will not slide it to make room for a break.
+    var pinnedClock: Bool = false
     var identity: String { "\(kind)-\(id)" }
 }
 
@@ -495,7 +497,7 @@ func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = n
     let clocks = ScheduleLayout.placedStarts(
         ScheduleLayout.requests(from: data, date: date),
         extraBusy: ScheduleLayout.eventBusy(events, date: date) + ScheduleLayout.planBusy(plan),
-        workRuns: ScheduleLayout.generatedWork(plan)
+        workRuns: ScheduleLayout.planWork(plan) + ScheduleLayout.calendarWork(events, date: date)
     )
     let restBusy = reservedRestWindows(data: data, plan: plan, date: date, clocks: clocks)
     let routines = data.habits
@@ -508,6 +510,7 @@ func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = n
                 time: scheduledClock(clocks["routine|\(habit.id)"], fallback: habit.time),
                 durationMinutes: ScheduleLayout.blockMinutes(explicit: habit.durationMinutes, focus: habit.focusSettings),
                 fixedClock: minutesFromClock(habit.time) != nil,
+                pinnedClock: minutesFromClock(habit.time) != nil,
                 location: habit.location,
                 settings: habit.focusSettings,
                 date: date,
@@ -529,6 +532,7 @@ func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = n
                 time: scheduledClock(clocks["activity|\(activity.id)"], fallback: activity.time),
                 durationMinutes: ScheduleLayout.blockMinutes(explicit: activity.durationMinutes, focus: activity.focusSettings),
                 fixedClock: minutesFromClock(activity.time) != nil,
+                pinnedClock: minutesFromClock(activity.time) != nil,
                 location: activity.location,
                 settings: activity.focusSettings,
                 date: date,
@@ -558,10 +562,11 @@ func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = n
             location: event.location,
             completed: false,
             completable: false,
-            durationMinutes: event.durationMinutes
+            durationMinutes: event.durationMinutes,
+            pinnedClock: true
         )
     }
-    let concrete = routines + todos + planned + meetings
+    let concrete = ScheduleLayout.capAdjacentWork(routines + todos + planned + meetings)
     let fillers = ScheduleLayout.fillerItems(around: concrete)
     return (concrete + fillers).sorted { ($0.time ?? "99") < ($1.time ?? "99") }
 }
@@ -630,6 +635,7 @@ private func scheduledItems(
     time: String?,
     durationMinutes: Int?,
     fixedClock: Bool = false,
+    pinnedClock: Bool = false,
     location: String?,
     settings: FocusSettings?,
     date: String,
@@ -686,7 +692,8 @@ private func scheduledItems(
                     parentKind: kind,
                     sprintIndex: block.sprintIndex,
                     sprintTotal: sprintTotal,
-                    goalId: goalId
+                    goalId: goalId,
+                    pinnedClock: pinnedClock
                 )
             }
         }
@@ -700,7 +707,8 @@ private func scheduledItems(
             location: location,
             completed: parentDone,
             durationMinutes: durationMinutes,
-            goalId: goalId
+            goalId: goalId,
+            pinnedClock: pinnedClock
         )
     ]
 }

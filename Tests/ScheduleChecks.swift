@@ -141,7 +141,10 @@ func testAfternoonSpillsAfterFullWindow() {
         habit("block", "Meeting", time: "12:00", minutes: 300),
         habit("walk", "Walk", period: "afternoon", minutes: 30)
     ])
-    require(rows, title: "Walk", at: 17 * 60, minutes: 30, label: "spill")
+    require(rows, title: "Walk", at: 17 * 60 + 15, minutes: 30, label: "spill")
+    if !rows.contains(where: { $0.kind == "break" && minutesFromClock($0.time) == 17 * 60 }) {
+        fail("walk should follow a break after the long meeting\n\(dump(rows))")
+    }
 }
 
 func testPriorityOrdersAfternoon() {
@@ -311,6 +314,39 @@ func testAdjacentFlexibleWorkBreaks() {
     assertNoGaps(rows, from: 6 * 60, to: 22 * 60, label: "stacked flexible")
 }
 
+func testHourThenTwoHoursOfBusinessBreaks() {
+    let rows = items([
+        habit("left", "Work", time: "13:00", minutes: 60),
+        habit("biz", "Working on business", period: "afternoon", minutes: 120)
+    ])
+    require(rows, title: "Work", at: 13 * 60, minutes: 60, label: "hour stays")
+    if rows.contains(where: { $0.title == "Working on business" && minutesFromClock($0.time) == 14 * 60 }) {
+        fail("business starts flush against the hour\n\(dump(rows))")
+    }
+    assertContinuousWork(rows, label: "hour then business")
+    assertNoGaps(rows, from: 6 * 60, to: 22 * 60, label: "hour then business")
+}
+
+func testHourSqueezedBeforeBusinessBreaks() {
+    let rows = items([
+        habit("meet", "Meeting", time: "12:00", minutes: 60),
+        habit("left", "Work", period: "afternoon", minutes: 60),
+        habit("biz", "Working on business", time: "14:00", minutes: 120)
+    ])
+    assertContinuousWork(rows, label: "squeezed hour")
+    assertNoGaps(rows, from: 6 * 60, to: 22 * 60, label: "squeezed hour")
+    require(rows, title: "Working on business", at: 14 * 60, minutes: 120, label: "business stays")
+}
+
+func testFixedClocksStayStacked() {
+    let rows = items([
+        habit("left", "Work", time: "13:00", minutes: 60),
+        habit("biz", "Working on business", time: "14:00", minutes: 120)
+    ])
+    require(rows, title: "Work", at: 13 * 60, minutes: 60, label: "both fixed")
+    require(rows, title: "Working on business", at: 14 * 60, minutes: 120, label: "both fixed")
+}
+
 func testFixedLongBlockStaysWhole() {
     let rows = items([habit("office", "Office", time: "09:00", minutes: 180)])
     require(rows, title: "Office", at: 9 * 60, minutes: 180, label: "fixed long")
@@ -434,6 +470,9 @@ struct ScheduleCheckMain {
         testLongFocusInsertsBreak()
         testLongRoutineBreaksBeforeThreeHours()
         testAdjacentFlexibleWorkBreaks()
+        testHourThenTwoHoursOfBusinessBreaks()
+        testHourSqueezedBeforeBusinessBreaks()
+        testFixedClocksStayStacked()
         testFixedLongBlockStaysWhole()
         testCollapsedFocusShowsTheBreak()
         await testLinkedGoalSkipsExtraBlock()

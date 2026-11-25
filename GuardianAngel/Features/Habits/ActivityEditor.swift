@@ -180,7 +180,7 @@ struct ActivityEditor: View {
                         .background(Theme.fill)
                     }
                     .buttonStyle(.plain)
-                    NightField(title: "Location (optional)", text: $location)
+                    AddressField(title: "Location (optional)", text: $location)
 
                     NightChip(label: "Optimize for focus", on: optimizeFocus) {
                         optimizeFocus.toggle()

@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import MapKit
 
@@ -40,7 +41,8 @@ enum DayPlanEngine {
         }
 
         let anchors = timedAnchors(data: data, events: events, date: date)
-        let commutes = await commuteSlots(between: anchors)
+        let origin = anchors.contains(where: { $0.location != nil }) ? await TravelOrigin.shared.currentFix() : nil
+        let commutes = await commuteSlots(between: anchors, origin: origin)
         var busy = busyWindows(events, date: date)
         // Lunch/Rest keep preferred times inside focus-optimized work; sprints skip those breaks.
         busy.append(contentsOf: anchors.filter { !$0.focusWork }.map { ($0.start, $0.end) })
@@ -85,7 +87,14 @@ enum DayPlanEngine {
         func placeChunk(_ title: String, preferred: Int, minutes: Int, generated: Bool) -> Int {
             var start = firstFree(preferred, duration: minutes, busy: busy) ?? preferred
             if generated {
-                start = separatedFromWorkRun(start, minutes: minutes, busy: busy, work: work)
+                start = ScheduleLayout.separatedStart(
+                    start,
+                    leading: minutes,
+                    trailing: minutes,
+                    span: minutes,
+                    runs: work,
+                    busy: busy
+                )
             }
             slots.append((title, clockFromMinutes(start), minutes, nil))
             let span = (start, start + minutes)
@@ -194,7 +203,8 @@ enum DayPlanEngine {
         var anchors: [Anchor] = []
         let clocks = ScheduleLayout.placedStarts(
             ScheduleLayout.requests(from: data, date: date),
-            extraBusy: busyWindows(events, date: date)
+            extraBusy: busyWindows(events, date: date),
+            workRuns: ScheduleLayout.calendarWork(events, date: date)
         )
         for event in events {
             guard event.localDayKey == date, !event.allDay else { continue }
@@ -253,43 +263,60 @@ enum DayPlanEngine {
         return anchors.sorted { $0.start < $1.start }
     }
 
-    private static func commuteSlots(between anchors: [Anchor]) async -> [Anchor] {
-        guard anchors.count >= 2 else { return [] }
+    /// Travel from where you are now into the first place, then between places that differ.
+    private static func commuteSlots(between anchors: [Anchor], origin: CLLocation?) async -> [Anchor] {
         var slots: [Anchor] = []
-        for index in 1 ..< anchors.count {
-            let previous = anchors[index - 1]
-            let next = anchors[index]
-            guard let from = previous.location, let to = next.location, from.caseInsensitiveCompare(to) != .orderedSame else { continue }
-            guard next.start > previous.end else { continue }
-            let travel = await commuteMinutes(from: from, to: to)
-            var start = next.start - travel
-            if start < previous.end { start = previous.end }
-            guard next.start - start >= 5 else { continue }
-            slots.append(
-                Anchor(
-                    title: "Commute to \(to)",
-                    start: start,
-                    end: next.start,
-                    location: to
-                )
-            )
+        var here = origin
+        var hereLabel: String?
+        var previousEnd = 0
+        for next in anchors {
+            let occupiedUntil = max(previousEnd, next.end)
+            defer { previousEnd = occupiedUntil }
+            guard let destination = next.location else { continue }
+            if let hereLabel, hereLabel.caseInsensitiveCompare(destination) == .orderedSame {
+                here = nil
+                continue
+            }
+            let eta: Int?
+            if let here {
+                eta = await mapTravelMinutes(from: here, to: destination)
+            } else if let hereLabel {
+                eta = await mapTravelMinutes(from: hereLabel, to: destination)
+            } else {
+                hereLabel = destination
+                here = nil
+                continue
+            }
+            let travel = min(90, eta ?? 20)
+            if travel >= 5, next.start > previousEnd {
+                var start = next.start - travel
+                if start < previousEnd { start = previousEnd }
+                if next.start - start >= 5 {
+                    slots.append(
+                        Anchor(
+                            title: "Commute to \(destination)",
+                            start: start,
+                            end: next.start,
+                            location: destination
+                        )
+                    )
+                }
+            }
+            hereLabel = destination
+            here = nil
         }
         return slots
     }
 
-    private static func commuteMinutes(from: String, to: String) async -> Int {
-        if let eta = await mapTravelMinutes(from: from, to: to) {
-            return max(10, min(90, eta))
-        }
-        return 20
-    }
-
     private static func mapTravelMinutes(from: String, to: String) async -> Int? {
         let geocoder = CLGeocoder()
-        guard
-            let origin = try? await geocoder.geocodeAddressString(from).first?.location,
-            let destination = try? await geocoder.geocodeAddressString(to).first?.location
-        else { return nil }
+        guard let origin = try? await geocoder.geocodeAddressString(from).first?.location else { return nil }
+        return await mapTravelMinutes(from: origin, to: to)
+    }
+
+    private static func mapTravelMinutes(from origin: CLLocation, to address: String) async -> Int? {
+        let geocoder = CLGeocoder()
+        guard let destination = try? await geocoder.geocodeAddressString(address).first?.location else { return nil }
         let request = MKDirections.Request()
         request.source = MKMapItem(placemark: MKPlacemark(coordinate: origin.coordinate))
         request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination.coordinate))
@@ -311,75 +338,6 @@ enum DayPlanEngine {
     /// Desk work already on the clock. Rest, meals, sleep, and travel do not extend the run.
     private static func isWorkTitle(_ title: String) -> Bool {
         FocusEngine.countsAsWork(title)
-    }
-
-    /// Shift generated work so a run that would pass two hours gets a 15-minute break on either side.
-    private static func separatedFromWorkRun(
-        _ start: Int,
-        minutes: Int,
-        busy: [(Int, Int)],
-        work: [(Int, Int)]
-    ) -> Int {
-        var cursor = start
-        for _ in 0 ..< 12 {
-            let end = cursor + minutes
-            let runs = mergedWorkRuns(work)
-            if let ahead = nearestAheadConflict(end: end, minutes: minutes, runs: runs) {
-                let gap = max(0, ahead.0 - end)
-                let earlier = cursor - (FocusEngine.minimumBreakMinutes - gap)
-                if gap >= 0, ahead.0 >= end, earlier >= 0, earlier != cursor, !overlaps(earlier, minutes, busy) {
-                    cursor = earlier
-                    continue
-                }
-                let shifted = ahead.1 + FocusEngine.minimumBreakMinutes
-                let next = firstFree(shifted, duration: minutes, busy: busy) ?? shifted
-                if next == cursor { return cursor }
-                cursor = next
-                continue
-            }
-            if let behind = runs.filter({ $0.1 <= cursor }).max(by: { $0.1 < $1.1 }) {
-                let gap = cursor - behind.1
-                if gap < FocusEngine.minimumBreakMinutes, behind.1 - behind.0 + minutes > FocusEngine.workCapMinutes {
-                    let shifted = behind.1 + FocusEngine.minimumBreakMinutes
-                    let next = firstFree(shifted, duration: minutes, busy: busy) ?? shifted
-                    if next == cursor { return cursor }
-                    cursor = next
-                    continue
-                }
-            }
-            return cursor
-        }
-        return cursor
-    }
-
-    private static func nearestAheadConflict(end: Int, minutes: Int, runs: [(Int, Int)]) -> (Int, Int)? {
-        var best: (Int, Int)?
-        for run in runs {
-            let overlaps = end > run.0 && end - minutes < run.1
-            let gap = run.0 - end
-            let flush = gap >= 0 && gap < FocusEngine.minimumBreakMinutes
-            guard overlaps || flush else { continue }
-            guard overlaps || run.1 - run.0 + minutes > FocusEngine.workCapMinutes else { continue }
-            if best == nil || run.0 < best!.0 { best = run }
-        }
-        return best
-    }
-
-    private static func mergedWorkRuns(_ work: [(Int, Int)]) -> [(Int, Int)] {
-        var runs: [(Int, Int)] = []
-        for span in work.sorted(by: { $0.0 < $1.0 }) {
-            if let last = runs.last, span.0 - last.1 < FocusEngine.minimumBreakMinutes {
-                runs[runs.count - 1].1 = max(last.1, span.1)
-            } else {
-                runs.append(span)
-            }
-        }
-        return runs
-    }
-
-    private static func overlaps(_ start: Int, _ duration: Int, _ busy: [(Int, Int)]) -> Bool {
-        let end = start + duration
-        return busy.contains { start < $0.1 && end > $0.0 }
     }
 
     private static func firstFree(_ preferred: Int, duration: Int, busy: [(Int, Int)]) -> Int? {
@@ -405,5 +363,101 @@ enum DayPlanEngine {
     private static func cleaned(_ location: String?) -> String? {
         let trimmed = location?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return trimmed.isEmpty ? nil : trimmed
+    }
+}
+
+/// One-shot device location for the first commute of the day. Stays quiet when access is off.
+@MainActor
+final class TravelOrigin: NSObject, CLLocationManagerDelegate {
+    static let shared = TravelOrigin()
+
+    private let manager = CLLocationManager()
+    private var waiter: CheckedContinuation<CLLocation?, Never>?
+    private var inFlight: Task<CLLocation?, Never>?
+
+    func currentFix() async -> CLLocation? {
+        if let inFlight { return await inFlight.value }
+        let task = Task { @MainActor in await self.load() }
+        inFlight = task
+        let value = await task.value
+        inFlight = nil
+        return value
+    }
+
+    private func load() async -> CLLocation? {
+        switch manager.authorizationStatus {
+        case .authorizedAlways:
+            return await locate(prompt: false)
+        #if os(iOS)
+        case .authorizedWhenInUse:
+            return await locate(prompt: false)
+        case .notDetermined:
+            return await locate(prompt: true)
+        #endif
+        default:
+            return nil
+        }
+    }
+
+    private func locate(prompt: Bool) async -> CLLocation? {
+        await withCheckedContinuation { continuation in
+            waiter = continuation
+            manager.delegate = self
+            manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
+            if prompt {
+                #if os(iOS)
+                manager.requestWhenInUseAuthorization()
+                #endif
+            } else {
+                manager.requestLocation()
+            }
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(prompt ? 12 : 4))
+                self.finish(nil)
+            }
+        }
+    }
+
+    private static func isAuthorized(_ status: CLAuthorizationStatus) -> Bool {
+        switch status {
+        case .authorizedAlways:
+            return true
+        #if os(iOS)
+        case .authorizedWhenInUse:
+            return true
+        #endif
+        default:
+            return false
+        }
+    }
+
+    private func finish(_ location: CLLocation?) {
+        waiter?.resume(returning: location)
+        waiter = nil
+    }
+
+    nonisolated func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        let status = manager.authorizationStatus
+        Task { @MainActor in
+            guard Self.isAuthorized(status) else {
+                if status != .notDetermined { self.finish(nil) }
+                return
+            }
+            guard self.waiter != nil else { return }
+            manager.requestLocation()
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        let fix = locations.last
+        Task { @MainActor in
+            self.finish(fix)
+        }
+    }
+
+    nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        Task { @MainActor in
+            self.finish(nil)
+        }
     }
 }
