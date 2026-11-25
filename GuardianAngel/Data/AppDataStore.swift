@@ -5,6 +5,8 @@ import Supabase
 @Observable
 final class AppDataStore {
     var data = AppData()
+    var stakeDays: [StakeDay] = []
+    var stakeSettlements: [StakeSettlement] = []
     var isLoading = false
     var lastError: String?
 
@@ -18,6 +20,8 @@ final class AppDataStore {
         self.userId = userId
         guard client != nil, userId != nil else {
             data = AppData()
+            stakeDays = []
+            stakeSettlements = []
             appliedPlans = [:]
             return
         }
@@ -40,6 +44,8 @@ final class AppDataStore {
             async let completions: [CompletionRow] = fetch(client, "day_completions", userId)
             async let goals: [GoalRow] = fetch(client, "goals", userId)
             async let foods: [FoodRow] = fetch(client, "food_logs", userId)
+            async let stakes: [StakeDay] = fetch(client, "stake_days", userId)
+            async let settlements: [StakeSettlement] = fetch(client, "stake_settlements", userId)
 
             let j = try await journals
             let t = try await txs
@@ -50,6 +56,8 @@ final class AppDataStore {
             let d = try await completions
             let g = try await goals
             let f = try await foods
+            let stakeRows = try await stakes
+            let settlementRows = try await settlements
             var categories = c.map(\.model)
             for pinned in pinnedCategories where !categories.contains(where: { $0.id == pinned.id }) {
                 categories.append(pinned)
@@ -79,12 +87,45 @@ final class AppDataStore {
                 goalPlans: data.goalPlans,
                 weeklyCheckInWeekday: data.weeklyCheckInWeekday
             )
+            stakeDays = stakeRows
+            stakeSettlements = settlementRows
             await applyCategoryRules(persistMatches: true)
             await prunePlanActivities()
         } catch {
             lastError = error.localizedDescription
         }
         isLoading = false
+    }
+
+    func refreshStakes() async {
+        guard let client, let userId else { return }
+        do {
+            async let stakes: [StakeDay] = fetch(client, "stake_days", userId)
+            async let settlements: [StakeSettlement] = fetch(client, "stake_settlements", userId)
+            stakeDays = try await stakes
+            stakeSettlements = try await settlements
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    func missedStakeCents(kind: String, refId: String) -> Int {
+        stakeDays
+            .filter { $0.kind == kind && $0.refId == refId && $0.status == "missed" }
+            .reduce(0) { $0 + $1.stakeCents }
+    }
+
+    var unpaidStakeCents: Int {
+        let charged = Set(stakeSettlements.filter { $0.status == "charged" }.map(\.id))
+        return stakeDays
+            .filter { day in
+                day.status == "missed" && (day.settlementId == nil || !charged.contains(day.settlementId ?? ""))
+            }
+            .reduce(0) { $0 + $1.stakeCents }
+    }
+
+    var dueStakeChargeCents: Int? {
+        stakeSettlements.first { $0.status == "due" }?.chargeCents
     }
 
     var appliedPlans: [String: AppliedDayPlan] = [:]
@@ -472,6 +513,14 @@ final class AppDataStore {
 
     func upsertActivity(_ activity: ActivityItem) async {
         guard let client, let userId else { return }
+        var activity = activity
+        let previous = data.activities.first { $0.id == activity.id }
+        activity.stake = StakeCommitment.resolved(
+            enabled: activity.stake != nil,
+            targetKcal: activity.stake?.targetKcal ?? previous?.stake?.targetKcal ?? StakeCommitment.defaultTargetKcal,
+            stakeCents: activity.stake?.stakeCents ?? previous?.stake?.stakeCents ?? StakeCommitment.defaultStakeCents,
+            existing: previous?.stake
+        )
         if data.activities.contains(where: { $0.id == activity.id }) {
             data.activities = data.activities.map { $0.id == activity.id ? activity : $0 }
         } else {
@@ -498,8 +547,10 @@ final class AppDataStore {
             var tags: [String]
             var priority: String
             var goal_id: String?
+            var stake: StakeCommitment?
         }
-        try? await client.from("activities").upsert(
+        do {
+            try await client.from("activities").upsert(
             Write(
                 user_id: userId,
                 id: activity.id,
@@ -520,13 +571,24 @@ final class AppDataStore {
                 subtasks: activity.subtasks,
                 tags: activity.tags,
                 priority: activity.priority.rawValue,
-                goal_id: activity.goalId
+                goal_id: activity.goalId,
+                stake: activity.stake
             )
-        ).execute()
+            ).execute()
+            await refreshStakes()
+        } catch {
+            lastError = error.localizedDescription
+            await refresh()
+        }
     }
 
     func deleteActivity(id: String) async {
         guard let client, let userId else { return }
+        if data.activities.first(where: { $0.id == id })?.stake?.isLocked() == true {
+            lastError = "This activity is locked while its stake is active."
+            return
+        }
+        let snapshot = data
         data.activities.removeAll { $0.id == id }
         let stale = data.dayCompletions.filter {
             ($0.kind == "activity" && $0.refId == id) || $0.refId.hasPrefix("\(id):")
@@ -534,16 +596,25 @@ final class AppDataStore {
         data.dayCompletions.removeAll { completion in
             stale.contains(where: { $0.id == completion.id })
         }
-        try? await client.from("activities").delete().eq("user_id", value: userId).eq("id", value: id).execute()
-        for completion in stale {
-            try? await client.from("day_completions").delete().eq("user_id", value: userId).eq("id", value: completion.id).execute()
+        do {
+            try await client.from("activities").delete().eq("user_id", value: userId).eq("id", value: id).execute()
+            for completion in stale {
+                try await client.from("day_completions").delete().eq("user_id", value: userId).eq("id", value: completion.id).execute()
+            }
+        } catch {
+            data = snapshot
+            lastError = error.localizedDescription
         }
     }
 
     func removeActivities(ids: [String]) async {
         guard let client, let userId, !ids.isEmpty else { return }
-        data.activities.removeAll { ids.contains($0.id) }
-        for id in ids {
+        let removable = ids.filter { id in
+            data.activities.first { $0.id == id }?.stake?.isLocked() != true
+        }
+        guard !removable.isEmpty else { return }
+        data.activities.removeAll { removable.contains($0.id) }
+        for id in removable {
             try? await client.from("activities").delete().eq("user_id", value: userId).eq("id", value: id).execute()
         }
     }
@@ -566,6 +637,14 @@ final class AppDataStore {
 
     func upsertGoal(_ goal: Goal) async {
         guard let client, let userId else { return }
+        var goal = goal
+        let previous = data.goals.first { $0.id == goal.id }
+        goal.stake = StakeCommitment.resolved(
+            enabled: goal.stake != nil,
+            targetKcal: goal.stake?.targetKcal ?? previous?.stake?.targetKcal ?? StakeCommitment.defaultTargetKcal,
+            stakeCents: goal.stake?.stakeCents ?? previous?.stake?.stakeCents ?? StakeCommitment.defaultStakeCents,
+            existing: previous?.stake
+        )
         if data.goals.contains(where: { $0.id == goal.id }) {
             data.goals = data.goals.map { $0.id == goal.id ? goal : $0 }
         } else {
@@ -590,8 +669,10 @@ final class AppDataStore {
             var completed: Bool
             var created_at: String
             var image_color: String?
+            var stake: StakeCommitment?
         }
-        try? await client.from("goals").upsert(
+        do {
+            try await client.from("goals").upsert(
             Write(
                 user_id: userId,
                 id: goal.id,
@@ -608,13 +689,25 @@ final class AppDataStore {
                 reflection: goal.reflection,
                 completed: goal.completed,
                 created_at: goal.createdAt.isEmpty ? ISO8601DateFormatter().string(from: Date()) : goal.createdAt,
-                image_color: goal.imageColor
+                image_color: goal.imageColor,
+                stake: goal.stake
             )
-        ).execute()
+            ).execute()
+            await refreshStakes()
+        } catch {
+            lastError = error.localizedDescription
+            await refresh()
+        }
     }
 
     func deleteGoal(id: String) async {
         guard let client, let userId else { return }
+        if data.goals.first(where: { $0.id == id })?.stake?.isLocked() == true {
+            lastError = "This goal is locked while its stake is active."
+            return
+        }
+        let snapshot = data
+        let savedSubgoals = storedSubgoals[id]
         let linkedActivities = data.activities.filter { $0.goalId == id }.map(\.id)
         let linkedHabits = data.habits.filter { $0.goalId == id }.map(\.id)
         data.goals.removeAll { $0.id == id }
@@ -633,7 +726,15 @@ final class AppDataStore {
             next.goalId = nil
             return next
         }
-        try? await client.from("goals").delete().eq("user_id", value: userId).eq("id", value: id).execute()
+        do {
+            try await client.from("goals").delete().eq("user_id", value: userId).eq("id", value: id).execute()
+        } catch {
+            data = snapshot
+            if let savedSubgoals { storedSubgoals[id] = savedSubgoals }
+            persistFinanceSettings()
+            lastError = error.localizedDescription
+            return
+        }
         for activityId in linkedActivities {
             if let activity = data.activities.first(where: { $0.id == activityId }) {
                 await upsertActivity(activity)
@@ -1205,10 +1306,11 @@ private struct ActivityRow: Decodable {
     var reminder: String?
     var subtasks: [Subtask]?
     var tags: [String]?
-    var priority: String?
-    var goalId: String?
+        var priority: String?
+        var goalId: String?
+        var stake: StakeCommitment?
     enum CodingKeys: String, CodingKey {
-        case id, title, note, time, period, location, bucket, reminder, subtasks, tags, priority
+        case id, title, note, time, period, location, bucket, reminder, subtasks, tags, priority, stake
         case dueDate = "due_date"
         case `repeat`
         case repeatWeekday = "repeat_weekday"
@@ -1238,7 +1340,8 @@ private struct ActivityRow: Decodable {
             subtasks: subtasks ?? [],
             tags: tags ?? [],
             priority: TaskPriority(rawValue: priority ?? "medium") ?? .medium,
-            goalId: goalId
+            goalId: goalId,
+            stake: stake
         )
     }
 }
@@ -1272,9 +1375,10 @@ private struct GoalRow: Decodable {
     var project: String?
     var reflection: GoalReflection?
     var createdAt: String?
-    var imageColor: String?
+        var imageColor: String?
+        var stake: StakeCommitment?
     enum CodingKeys: String, CodingKey {
-        case id, title, completed, description, source, unit, project, reflection
+        case id, title, completed, description, source, unit, project, reflection, stake
         case currentValue = "current_value"
         case targetValue = "target_value"
         case dueDate = "due_date"
@@ -1299,7 +1403,8 @@ private struct GoalRow: Decodable {
             project: project,
             reflection: reflection,
             createdAt: createdAt ?? "",
-            imageColor: imageColor
+            imageColor: imageColor,
+            stake: stake
         )
     }
 }

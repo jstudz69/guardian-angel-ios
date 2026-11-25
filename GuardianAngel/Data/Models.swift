@@ -250,6 +250,7 @@ struct ActivityItem: Identifiable, Hashable, Codable {
     var tags: [String] = []
     var priority: TaskPriority = .medium
     var goalId: String? = nil
+    var stake: StakeCommitment? = nil
 
     var focusSettings: FocusSettings? { FocusSettings.parse(from: note) }
     var userNote: String? { FocusSettings.stripped(note) }
@@ -294,6 +295,7 @@ struct Goal: Identifiable, Hashable, Codable {
     var createdAt: String = ""
     var imageColor: String? = nil
     var subgoals: [Subgoal] = []
+    var stake: StakeCommitment? = nil
 }
 
 struct FoodLog: Identifiable, Hashable, Codable {

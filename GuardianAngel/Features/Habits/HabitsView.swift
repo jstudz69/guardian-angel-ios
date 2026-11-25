@@ -428,6 +428,11 @@ struct HabitsView: View {
                                     .font(TypeScale.kicker)
                                     .foregroundStyle(Theme.faint)
                             }
+                            if let stake = goal.stake {
+                                Text("\(stake.targetKcal) kcal · \(stakeMoney(stake.stakeCents))\(stake.lockLabel.map { " · \($0)" } ?? "")")
+                                    .font(TypeScale.kicker)
+                                    .foregroundStyle(Theme.amber)
+                            }
                             if !goal.subgoals.isEmpty {
                                 let finished = goal.subgoals.filter(\.done).count
                                 Text("\(finished)/\(goal.subgoals.count) subgoals")
@@ -456,8 +461,12 @@ struct HabitsView: View {
                         if store.data.goalPlans.contains(where: { $0.id == goal.id }) {
                             Button("Delete plan", role: .destructive) { store.deleteGoalPlan(goalId: goal.id) }
                         }
-                        Button("Delete goal", role: .destructive) {
-                            Task { await store.deleteGoal(id: goal.id) }
+                        if goal.stake?.isLocked() == true {
+                            Button(goal.stake?.lockLabel ?? "Locked") {}
+                        } else {
+                            Button("Delete goal", role: .destructive) {
+                                Task { await store.deleteGoal(id: goal.id) }
+                            }
                         }
                     }
                     goalPlanBlock(goal)
@@ -715,8 +724,12 @@ struct HabitsView: View {
         .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
         .contextMenu {
             Button("Edit") { editor = .activity(activity) }
-            Button("Delete", role: .destructive) {
-                Task { await store.deleteActivity(id: activity.id) }
+            if activity.stake?.isLocked() == true {
+                Button(activity.stake?.lockLabel ?? "Locked") {}
+            } else {
+                Button("Delete", role: .destructive) {
+                    Task { await store.deleteActivity(id: activity.id) }
+                }
             }
         }
     }
@@ -866,6 +879,10 @@ struct HabitsView: View {
         }
         if let duration = activity.durationMinutes { parts.append(formatDurationMinutes(duration)) }
         if activity.focusSettings != nil { parts.append("focus") }
+        if let stake = activity.stake {
+            parts.append("\(stake.targetKcal) kcal")
+            if let lock = stake.lockLabel { parts.append(lock) }
+        }
         if let location = activity.location, !location.isEmpty { parts.append(location) }
         return parts.joined(separator: " · ")
     }

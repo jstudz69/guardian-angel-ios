@@ -10,6 +10,12 @@ final class HealthMetricsStore {
     var isLoading = false
     var isUploading = false
 
+    var stakeSyncKey: String {
+        days.map { day in
+            "\(day.date)=\(day.activeEnergyKcal ?? -1)@\(day.uploadedAt ?? "")"
+        }.joined(separator: ";")
+    }
+
     private var api: APIClient?
     private var live: HealthKitLiveSession?
     private var heartbeat: Task<Void, Never>?

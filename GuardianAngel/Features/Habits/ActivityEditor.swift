@@ -9,6 +9,7 @@ struct ActivityEditor: View {
     var onDelete: ((ActivityItem) -> Void)?
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppDataStore.self) private var store
     @State private var title: String
     @State private var note: String
     @State private var pattern: RepeatPattern
@@ -36,6 +37,9 @@ struct ActivityEditor: View {
     @State private var breakAfterSprints: String
     @State private var breakMinutes: String
     @State private var confirmDelete = false
+    @State private var stakeOn: Bool
+    @State private var stakeTarget: String
+    @State private var stakeDollars: String
 
     private static let reminders = ["on time", "5 min before", "15 min before", "30 min before", "1 hour before", "none"]
 
@@ -76,6 +80,9 @@ struct ActivityEditor: View {
         _tags = State(initialValue: item?.tags ?? [])
         _goalId = State(initialValue: item?.goalId)
         _optimizeFocus = State(initialValue: focus != nil)
+        _stakeOn = State(initialValue: item?.stake != nil)
+        _stakeTarget = State(initialValue: String(item?.stake?.targetKcal ?? StakeCommitment.defaultTargetKcal))
+        _stakeDollars = State(initialValue: String((item?.stake?.stakeCents ?? StakeCommitment.defaultStakeCents) / 100))
         _scheduleBreak = State(initialValue: focus?.breakEverySprints != nil)
         _breakAfterSprints = State(initialValue: focus?.breakEverySprints.map(String.init) ?? "4")
         _breakMinutes = State(initialValue: focus?.breakMinutes.map(String.init) ?? "15")
@@ -288,13 +295,21 @@ struct ActivityEditor: View {
                         .background(Theme.fill)
                     }
 
+                    stakeSection
                     NightAction(label: existing == nil ? "Create activity" : "Save activity", enabled: canSave, action: save)
                     if existing != nil {
-                        Button("Delete activity") { confirmDelete = true }
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(Theme.coral)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 8)
+                        if existing?.stake?.isLocked() == true {
+                            Text(existing?.stake?.lockLabel ?? "Locked")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.amber)
+                                .frame(maxWidth: .infinity)
+                        } else {
+                            Button("Delete activity") { confirmDelete = true }
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(Theme.coral)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                        }
                     }
                 }
                 .padding(16)
@@ -356,6 +371,19 @@ struct ActivityEditor: View {
         Binding(
             get: { durationMinutes % 60 },
             set: { durationMinutes = max(5, (durationMinutes / 60) * 60 + $0) }
+        )
+    }
+
+    private var stakeSection: some View {
+        StakeEditorSection(
+            noun: "activity",
+            enabled: $stakeOn,
+            targetKcal: $stakeTarget,
+            stakeDollars: $stakeDollars,
+            existing: existing?.stake,
+            missedCents: existing.map { store.missedStakeCents(kind: "activity", refId: $0.id) } ?? 0,
+            unpaidCents: store.unpaidStakeCents,
+            dueChargeCents: store.dueStakeChargeCents
         )
     }
 
@@ -444,7 +472,13 @@ struct ActivityEditor: View {
             subtasks: subtasks,
             tags: tags,
             priority: priority,
-            goalId: goalId
+            goalId: goalId,
+            stake: StakeCommitment.resolved(
+                enabled: stakeOn,
+                targetKcal: Int(stakeTarget) ?? StakeCommitment.defaultTargetKcal,
+                stakeCents: Int((Double(stakeDollars) ?? 0) * 100),
+                existing: existing?.stake
+            )
         )
         onSave(activity)
         dismiss()

@@ -53,6 +53,9 @@ struct GuardianAngelApp: App {
                 .onChange(of: calendar.events) { _, events in
                     notifications.scheduleSync(data: appData.data, plans: appData.appliedPlans, events: events)
                 }
+                .onChange(of: health.stakeSyncKey) { _, _ in
+                    Task { await appData.refreshStakes() }
+                }
         }
     }
 
