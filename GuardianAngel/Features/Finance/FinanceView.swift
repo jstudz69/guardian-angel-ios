@@ -14,9 +14,8 @@ struct FinanceView: View {
     @State private var category = SpendCategory.uncategorized.rawValue
     @State private var isIncome = false
     @State private var selectedCategory: String?
-    @State private var expandedCategories: Set<String> = []
+    @State private var expandedBudget: String?
     @State private var balancesOpen = true
-    @State private var categoriesOpen = true
     @State private var rulesOpen = true
     @State private var recentOpen = true
     @State private var recurringOpen = true
@@ -24,6 +23,7 @@ struct FinanceView: View {
     @State private var newCategoryName = ""
     @State private var newCategoryLimit = ""
     @State private var limitDrafts: [String: String] = [:]
+    @State private var savedLimitIds: Set<String> = []
     @State private var rulePattern = ""
     @State private var ruleCategory = SpendCategory.uncategorized.rawValue
 
@@ -36,11 +36,10 @@ struct FinanceView: View {
         let spent = period.filter { !$0.isIncome }.reduce(0) { $0 + $1.amount }
         let income = period.filter(\.isIncome).reduce(0) { $0 + $1.amount }
         let budgetTotal = data.budgets.reduce(0) { $0 + $1.monthlyLimit }
-        let pct = budgetTotal > 0 ? (spent / budgetTotal) * 100 : 0
-        let filled = budgetTotal > 0 ? min(10, Int((pct / 10).rounded(.down))) : 0
         let over = budgetTotal > 0 && spent > budgetTotal
         let options = CategoryEngine.options(custom: data.customCategories)
         let subscriptions = CategoryEngine.detectRecurring(allEvents, dismissed: data.dismissedRecurring)
+        let tiles = budgetTiles(options: options, period: period, data: data)
 
         VStack(spacing: 0) {
             NightHeader(
@@ -53,10 +52,10 @@ struct FinanceView: View {
             )
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    summary(spent: spent, income: income, budgetTotal: budgetTotal, pct: pct, filled: filled, over: over)
+                    summary(spent: spent, income: income, budgetTotal: budgetTotal, over: over, tiles: tiles)
                     readBlock(spent: spent, income: income, over: over, data: data, period: period)
+                    budgetsGrid(tiles, options: options, data: data)
                     balances
-                    categoryList(options: options, period: period, data: data)
                     subscriptionsBlock(subscriptions)
                     recentBlock(period: period, options: options, data: data)
                     rulesBlock(options: options, data: data)
@@ -72,7 +71,7 @@ struct FinanceView: View {
         .background(Theme.bg)
         .sheet(isPresented: $showAdd) {
             addSheet(options: options)
-                .presentationDetents([.medium])
+                .presentationDetents([.medium, .large])
                 .preferredColorScheme(.dark)
         }
         .sheet(isPresented: $showManage) {
@@ -87,37 +86,43 @@ struct FinanceView: View {
         }
     }
 
-    private func summary(spent: Double, income: Double, budgetTotal: Double, pct: Double, filled: Int, over: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            NightKicker(text: "Spent · last 30 days")
-            HStack(alignment: .bottom, spacing: 14) {
-                Text(spent > 0 ? formatDollars(spent) : "—")
+    private func summary(spent: Double, income: Double, budgetTotal: Double, over: Bool, tiles: [BudgetTile]) -> some View {
+        let left = abs(budgetTotal - spent)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .firstTextBaseline) {
+                NightKicker(text: "Left to spend · \(monthLabel())")
+                Spacer()
+                Text("\(daysLeftInMonth()) days left")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.muted)
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(formatDollars(left))
                     .font(.system(size: 56, weight: .medium))
                     .tracking(-1.5)
-                    .foregroundStyle(Theme.text)
+                    .foregroundStyle(over ? Theme.coral : Theme.lime)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
-                VStack(alignment: .leading, spacing: 4) {
-                    if budgetTotal > 0 {
-                        NightKicker(text: "\(Int(pct))% of \(formatDollars(budgetTotal))", color: over ? Theme.coral : Theme.lime)
-                    }
-                    Text("\(daysLeftInMonth()) days left")
-                        .font(.system(size: 14))
-                        .foregroundStyle(Theme.muted)
-                }
-                .padding(.bottom, 6)
+                Text("of \(formatDollars(budgetTotal))")
+                    .font(.system(size: 15))
+                    .foregroundStyle(Theme.muted)
             }
-            NightSegments(filled: filled, overflow: over)
-            HStack {
-                Text("\(formatDollars(income)) earned · net \(formatDollars(income - spent))")
-                Spacer()
-                if over {
-                    Text("\(formatDollars(budgetTotal - spent)) vs budget")
-                        .foregroundStyle(Theme.coral)
-                }
-            }
-            .font(.system(size: 10, weight: .medium, design: .monospaced))
-            .foregroundStyle(Theme.dim)
+            BudgetSpectrumBar(
+                segments: tiles.filter(\.hasLimit).map { tile in
+                    SpectrumSegment(
+                        id: tile.id,
+                        label: tile.label,
+                        limit: tile.limit,
+                        ratio: tile.ratio,
+                        color: tile.spectrumColor
+                    )
+                },
+                expandedId: expandedBudget,
+                onSelect: toggleBudget
+            )
+            Text("spent \(formatDollars(spent)) · earned \(formatDollars(income)) · net \(formatDollars(income - spent))")
+                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .foregroundStyle(Theme.dim)
         }
         .padding(20)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
@@ -134,18 +139,192 @@ struct FinanceView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
 
+    private func budgetsGrid(_ tiles: [BudgetTile], options: [CategoryOption], data: AppData) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                NightKicker(text: "Budgets")
+                Spacer()
+                Button("Manage") { showManage = true }
+                    .buttonStyle(.plain)
+                    .font(TypeScale.kicker)
+                    .tracking(1.3)
+                    .textCase(.uppercase)
+                    .foregroundStyle(Theme.lime)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
+            .padding(.bottom, 10)
+
+            if tiles.isEmpty {
+                Text("No categories yet this month")
+                    .font(TypeScale.body)
+                    .foregroundStyle(Theme.muted)
+                    .padding(20)
+            } else {
+                VStack(spacing: 1) {
+                    ForEach(budgetGridRows(tiles)) { row in
+                        budgetGridRow(row, options: options, data: data)
+                    }
+                }
+                .background(Theme.hairline)
+                .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func budgetGridRow(_ row: BudgetGridRow, options: [CategoryOption], data: AppData) -> some View {
+        switch row {
+        case let .pair(left, right):
+            HStack(alignment: .top, spacing: 1) {
+                collapsedBudgetTile(left)
+                if let right {
+                    collapsedBudgetTile(right)
+                } else {
+                    Theme.bg.frame(maxWidth: .infinity)
+                }
+            }
+        case let .expanded(tile):
+            expandedBudgetTile(tile, options: options, data: data)
+        }
+    }
+
+    private func collapsedBudgetTile(_ tile: BudgetTile) -> some View {
+        Button {
+            toggleBudget(tile.id)
+        } label: {
+            budgetTileHeader(tile, open: false)
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .top)
+        .background(Theme.bg)
+        .accessibilityLabel("\(tile.label), \(tile.pctLabel), \(tile.amountText) \(tile.subline)")
+    }
+
+    private func expandedBudgetTile(_ tile: BudgetTile, options: [CategoryOption], data: AppData) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                toggleBudget(tile.id)
+            } label: {
+                budgetTileHeader(tile, open: true)
+            }
+            .buttonStyle(.plain)
+
+            HStack(alignment: .firstTextBaseline) {
+                Text(tile.listHead)
+                    .font(.system(size: 10, design: .monospaced))
+                    .tracking(1)
+                    .foregroundStyle(Theme.faint)
+                Spacer()
+                Text(tile.spendLimitText)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(Theme.faint)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 12)
+            .padding(.bottom, 6)
+            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+
+            if tile.transactions.isEmpty {
+                Text("No transactions in \(tile.label) yet.")
+                    .font(TypeScale.body)
+                    .foregroundStyle(Theme.muted)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 12)
+            } else if tile.transactions.count > 5 {
+                ScrollView {
+                    budgetTransactions(tile, options: options, data: data)
+                }
+                .frame(height: 322)
+                .scrollIndicators(.hidden)
+                Text("SCROLL FOR \(tile.transactions.count - 5) MORE")
+                    .font(.system(size: 9, design: .monospaced))
+                    .tracking(1)
+                    .foregroundStyle(Theme.dim)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+                    .padding(.bottom, 12)
+                    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+            } else {
+                budgetTransactions(tile, options: options, data: data)
+                    .padding(.bottom, 4)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(hex: "1C1F19") ?? Theme.bg)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.lime).frame(height: 2) }
+    }
+
+    private func budgetTileHeader(_ tile: BudgetTile, open: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(tile.label)
+                    .font(.system(size: open ? 15 : 13))
+                    .foregroundStyle(open ? Theme.text : Theme.muted)
+                    .lineLimit(1)
+                Spacer(minLength: 6)
+                Text(tile.pctLabel.isEmpty ? (open ? "▴" : "▾") : "\(tile.pctLabel) \(open ? "▴" : "▾")")
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(tile.pctColor)
+                    .fixedSize()
+            }
+            Text(tile.amountText)
+                .font(.system(size: 24, weight: .medium))
+                .tracking(-0.5)
+                .foregroundStyle(tile.amountColor)
+            Text(tile.subline)
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(Theme.dim)
+            BudgetMeter(ratio: tile.meterRatio, color: tile.meterColor)
+        }
+        .padding(.top, 14)
+        .padding(.horizontal, 16)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    private func budgetTransactions(_ tile: BudgetTile, options: [CategoryOption], data: AppData) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(tile.transactions) { tx in
+                FinanceTransactionRow(
+                    tx: tx,
+                    displayAmount: tx.amount(in: tile.id),
+                    options: options,
+                    custom: data.customCategories,
+                    onChange: { next in
+                        Task { await store.setTransactionCategory(id: tx.id, category: next, manual: true) }
+                    },
+                    onSplit: { splitEvent = tx },
+                    onApprove: approveCategory(tx)
+                )
+            }
+        }
+        .padding(.horizontal, 16)
+    }
+
+    private func toggleBudget(_ id: String) {
+        withAnimation(.easeInOut(duration: 0.18)) {
+            expandedBudget = expandedBudget == id ? nil : id
+        }
+    }
+
     private func subscriptionsBlock(_ items: [RecurringCharge]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let monthly = items.reduce(0) { $0 + $1.amount }
+        let summary = items.isEmpty ? "none" : "\(items.count) · \(formatDollars(monthly, cents: true))/mo"
+        return VStack(alignment: .leading, spacing: 10) {
             Button {
                 withAnimation(.easeInOut(duration: 0.18)) { recurringOpen.toggle() }
             } label: {
                 HStack {
                     NightKicker(text: "Subscriptions")
                     Spacer()
-                    NightKicker(text: items.isEmpty ? "none" : "\(items.count)")
-                    Image(systemName: recurringOpen ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Theme.dim)
+                    Text(summary)
+                        .font(.system(size: 11, design: .monospaced))
+                        .tracking(1)
+                        .foregroundStyle(Theme.faint)
+                    sectionChevron(recurringOpen)
                 }
             }
             .buttonStyle(.plain)
@@ -202,140 +381,6 @@ struct FinanceView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
 
-    private func categoryList(options: [CategoryOption], period: [LedgerRow], data: AppData) -> some View {
-        let rows = options
-            .map { option -> (CategoryOption, Double, Double) in
-                let spend = period.filter { !$0.isIncome }.reduce(0) { $0 + $1.amount(in: option.id) }
-                let limit = data.budgets.first { $0.category == option.id }?.monthlyLimit ?? 0
-                return (option, spend, limit)
-            }
-            .filter { $0.1 > 0 || $0.2 > 0 || $0.0.id == SpendCategory.uncategorized.rawValue || $0.0.isCustom }
-            .sorted {
-                if $0.0.id == SpendCategory.uncategorized.rawValue { return false }
-                if $1.0.id == SpendCategory.uncategorized.rawValue { return true }
-                return $0.1 > $1.1
-            }
-
-        return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                Button {
-                    withAnimation(.easeInOut(duration: 0.18)) { categoriesOpen.toggle() }
-                } label: {
-                    HStack(spacing: 8) {
-                        NightKicker(text: "Categories")
-                        Image(systemName: categoriesOpen ? "chevron.up" : "chevron.down")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(Theme.dim)
-                    }
-                }
-                .buttonStyle(.plain)
-                Spacer()
-                Button("Manage") { showManage = true }
-                    .font(TypeScale.kicker)
-                    .foregroundStyle(Theme.lime)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 12)
-            .padding(.bottom, 6)
-
-            if !categoriesOpen {
-                EmptyView()
-            } else if !rows.contains(where: { $0.1 > 0 || $0.2 > 0 || $0.0.isCustom }) {
-                Text("No categories yet this month")
-                    .font(TypeScale.body)
-                    .foregroundStyle(Theme.muted)
-                    .padding(20)
-            } else {
-                ForEach(rows, id: \.0.id) { option, spend, limit in
-                    let ratio = limit > 0 ? spend / limit : 0
-                    let open = expandedCategories.contains(option.id)
-                    let txs = period
-                        .filter { !$0.isIncome && $0.amount(in: option.id) > 0 }
-                        .sorted { $0.date > $1.date }
-                    VStack(alignment: .leading, spacing: 0) {
-                        Button {
-                            withAnimation(.easeInOut(duration: 0.18)) {
-                                if open {
-                                    expandedCategories.remove(option.id)
-                                } else {
-                                    expandedCategories.insert(option.id)
-                                }
-                            }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 7) {
-                                HStack(alignment: .firstTextBaseline) {
-                                    Text(option.label)
-                                        .font(.system(size: 17, weight: open || ratio >= 1 ? .medium : .regular))
-                                        .foregroundStyle(Theme.text)
-                                    Image(systemName: open ? "chevron.up" : "chevron.down")
-                                        .font(.system(size: 10, weight: .semibold))
-                                        .foregroundStyle(Theme.dim)
-                                    Spacer()
-                                    if limit > 0 {
-                                        Text("\(formatDollars(spend)) ")
-                                            .foregroundStyle(Theme.text)
-                                        + Text("/ \(formatDollars(limit)) ")
-                                            .foregroundStyle(Theme.dim)
-                                        + Text("\(Int(ratio * 100))%")
-                                            .foregroundStyle(ratio >= 1 ? Theme.coral : ratio >= 0.85 ? Theme.amber : Theme.dim)
-                                    } else {
-                                        Text(formatDollars(spend)).foregroundStyle(Theme.text)
-                                    }
-                                }
-                                .font(.system(size: 15))
-                                if limit > 0 {
-                                    NightMeter(pct: ratio * 100, color: ratio >= 1 ? Theme.coral : ratio >= 0.85 ? Theme.amber : Theme.text.opacity(0.35))
-                                }
-                            }
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 11)
-                            .background(open ? Theme.fill : ratio >= 1 ? Theme.urgentFill : Color.clear)
-                            .overlay(alignment: .leading) {
-                                if open || ratio >= 1 {
-                                    Rectangle().fill(Theme.lime).frame(width: 3)
-                                }
-                            }
-                            .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                        }
-                        .buttonStyle(.plain)
-
-                        if open {
-                            categoryTransactions(option: option, txs: txs, options: options, data: data)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private func categoryTransactions(option: CategoryOption, txs: [LedgerRow], options: [CategoryOption], data: AppData) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if txs.isEmpty {
-                Text("No transactions in \(option.label) yet.")
-                    .font(TypeScale.body)
-                    .foregroundStyle(Theme.muted)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 12)
-            } else {
-                ForEach(txs) { tx in
-                    FinanceTransactionRow(
-                        tx: tx,
-                        displayAmount: tx.amount(in: option.id),
-                        options: options,
-                        custom: data.customCategories,
-                        onChange: { next in
-                            Task { await store.setTransactionCategory(id: tx.id, category: next, manual: true) }
-                        },
-                        onSplit: { splitEvent = tx },
-                        onApprove: approveCategory(tx)
-                    )
-                    .padding(.horizontal, 20)
-                }
-            }
-        }
-        .background(Theme.fill.opacity(0.35))
-    }
-
     private func approveCategory(_ tx: LedgerRow) -> (() -> Void)? {
         guard tx.decision == .recommended || tx.suggestion != nil else { return nil }
         let category = tx.suggestion ?? tx.category
@@ -353,66 +398,79 @@ struct FinanceView: View {
                     NightKicker(text: "Categorization rules")
                     Spacer()
                     NightKicker(text: data.categoryRules.isEmpty ? "none" : "\(data.categoryRules.count)")
-                    Image(systemName: rulesOpen ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Theme.dim)
+                    sectionChevron(rulesOpen)
                 }
             }
             .buttonStyle(.plain)
             if rulesOpen {
-            NightKicker(text: "Saved rules beat auto-detect")
-            Text("Wildcards work: Netflix*, *UBER*, or a merchant fragment.")
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.faint)
-            HStack {
-                TextField("Pattern", text: $rulePattern)
-                    .padding(10)
-                    .background(Theme.fill)
-                    .foregroundStyle(Theme.text)
-                Menu {
-                    ForEach(options) { option in
-                        Button(option.label) { ruleCategory = option.id }
-                    }
-                } label: {
-                    Text(categoryLabel(ruleCategory, custom: data.customCategories))
-                        .foregroundStyle(Theme.lime)
-                        .lineLimit(1)
-                }
-                Button("Add") {
-                    let pattern = rulePattern.trimmingCharacters(in: .whitespacesAndNewlines)
-                    guard !pattern.isEmpty else { return }
-                    Task {
-                        await store.upsertCategoryRule(
-                            CategoryRule(id: newId(), pattern: pattern, category: ruleCategory)
-                        )
-                    }
-                    rulePattern = ""
-                }
-                .foregroundStyle(Theme.lime)
-            }
-            if data.categoryRules.isEmpty {
-                Text("No rules yet. Uncategorized stays uncategorized until a rule matches.")
-                    .font(TypeScale.body)
-                    .foregroundStyle(Theme.muted)
-            } else {
-                ForEach(data.categoryRules) { rule in
-                    HStack {
-                        Text(rule.pattern)
-                            .foregroundStyle(Theme.text)
-                        Text("→ \(categoryLabel(rule.category, custom: data.customCategories))")
-                            .foregroundStyle(Theme.faint)
-                        Spacer()
-                        Button("Delete") {
-                            Task { await store.deleteCategoryRule(id: rule.id) }
+                Text("Saved rules beat auto-detect. Wildcards work: Netflix*, *UBER*, or a merchant fragment.")
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.faint)
+                HStack(spacing: 2) {
+                    TextField("Pattern", text: $rulePattern)
+                        .padding(10)
+                        .background(Theme.fill)
+                        .foregroundStyle(Theme.text)
+                    Menu {
+                        ForEach(options) { option in
+                            Button(option.label) { ruleCategory = option.id }
                         }
-                        .font(TypeScale.kicker)
-                        .foregroundStyle(Theme.coral)
+                    } label: {
+                        Text("\(categoryLabel(ruleCategory, custom: data.customCategories)) ▾")
+                            .font(.system(size: 14))
+                            .foregroundStyle(Theme.lime)
+                            .lineLimit(1)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: 120)
+                            .background(Theme.text.opacity(0.06))
                     }
-                    .font(.system(size: 14))
-                    .padding(.vertical, 6)
-                    .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                    Button {
+                        let pattern = rulePattern.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !pattern.isEmpty else { return }
+                        Task {
+                            await store.upsertCategoryRule(
+                                CategoryRule(id: newId(), pattern: pattern, category: ruleCategory)
+                            )
+                        }
+                        rulePattern = ""
+                    } label: {
+                        Text("Add")
+                            .font(TypeScale.kicker)
+                            .tracking(0.8)
+                            .textCase(.uppercase)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(Theme.lime)
+                            .foregroundStyle(Theme.bg)
+                    }
+                    .buttonStyle(.plain)
                 }
-            }
+                if data.categoryRules.isEmpty {
+                    Text("No rules yet. Uncategorized stays uncategorized until a rule matches.")
+                        .font(TypeScale.body)
+                        .foregroundStyle(Theme.muted)
+                } else {
+                    ForEach(data.categoryRules) { rule in
+                        HStack {
+                            Text(rule.pattern)
+                                .font(.system(size: 14, design: .monospaced))
+                                .foregroundStyle(Theme.text)
+                            Text("→ \(categoryLabel(rule.category, custom: data.customCategories))")
+                                .foregroundStyle(Theme.faint)
+                            Spacer()
+                            Button("Delete") {
+                                Task { await store.deleteCategoryRule(id: rule.id) }
+                            }
+                            .font(TypeScale.kicker)
+                            .textCase(.uppercase)
+                            .foregroundStyle(Theme.coral)
+                        }
+                        .font(.system(size: 14))
+                        .padding(.vertical, 6)
+                        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                    }
+                }
             }
         }
         .padding(20)
@@ -427,33 +485,31 @@ struct FinanceView: View {
                 HStack {
                     NightKicker(text: "Recent")
                     Spacer()
-                    Image(systemName: recentOpen ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Theme.dim)
+                    sectionChevron(recentOpen)
                 }
             }
             .buttonStyle(.plain)
             .padding(.bottom, 8)
             if recentOpen {
-            ForEach(period.sorted { $0.date > $1.date }.prefix(8)) { tx in
-                FinanceTransactionRow(
-                    tx: tx,
-                    options: options,
-                    custom: data.customCategories,
-                    onChange: { next in
-                        Task { await store.setTransactionCategory(id: tx.id, category: next, manual: true) }
-                    },
-                    onSplit: { splitEvent = tx },
-                    onApprove: approveCategory(tx)
-                )
-            }
-            if period.isEmpty {
-                Text(plaid.isConnected
-                     ? "Bank is linked. Transactions will show once Plaid syncs."
-                     : "Connect a bank or log a purchase to start the ledger.")
-                    .font(TypeScale.body)
-                    .foregroundStyle(Theme.muted)
-            }
+                ForEach(period.sorted { $0.date > $1.date }.prefix(8)) { tx in
+                    FinanceTransactionRow(
+                        tx: tx,
+                        options: options,
+                        custom: data.customCategories,
+                        onChange: { next in
+                            Task { await store.setTransactionCategory(id: tx.id, category: next, manual: true) }
+                        },
+                        onSplit: { splitEvent = tx },
+                        onApprove: approveCategory(tx)
+                    )
+                }
+                if period.isEmpty {
+                    Text(plaid.isConnected
+                         ? "Bank is linked. Transactions will show once Plaid syncs."
+                         : "Connect a bank or log a purchase to start the ledger.")
+                        .font(TypeScale.body)
+                        .foregroundStyle(Theme.muted)
+                }
             }
         }
         .padding(20)
@@ -533,9 +589,7 @@ struct FinanceView: View {
                 HStack {
                     NightKicker(text: "Balances")
                     Spacer()
-                    Image(systemName: balancesOpen ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Theme.dim)
+                    sectionChevron(balancesOpen)
                 }
             }
             .buttonStyle(.plain)
@@ -552,28 +606,30 @@ struct FinanceView: View {
             }
             if balancesOpen {
                 if plaid.isConnected, !plaid.accounts.isEmpty {
-                    ForEach(plaid.accounts) { account in
-                        HStack(alignment: .firstTextBaseline, spacing: 12) {
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(account.title)
-                                    .font(.system(size: 16, weight: .medium))
-                                    .foregroundStyle(Theme.text)
-                                    .lineLimit(1)
-                                Text((account.subtype ?? account.type).replacingOccurrences(of: "_", with: " "))
-                                    .font(TypeScale.kicker)
-                                    .foregroundStyle(Theme.dim)
+                    VStack(spacing: 2) {
+                        ForEach(plaid.accounts) { account in
+                            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(account.title)
+                                        .font(.system(size: 16, weight: .medium))
+                                        .foregroundStyle(Theme.text)
+                                        .lineLimit(1)
+                                    Text((account.subtype ?? account.type).replacingOccurrences(of: "_", with: " "))
+                                        .font(TypeScale.kicker)
+                                        .foregroundStyle(Theme.dim)
+                                }
+                                Spacer(minLength: 8)
+                                if let balance = account.displayBalance {
+                                    Text((account.isLiability || balance < 0 ? "−" : "") + formatDollars(abs(balance), cents: true))
+                                        .font(.system(size: 18, weight: .medium))
+                                        .foregroundStyle(account.isLiability || balance < 0 ? Theme.coral : Theme.text)
+                                } else {
+                                    Text("—").foregroundStyle(Theme.dim)
+                                }
                             }
-                            Spacer(minLength: 8)
-                            if let balance = account.displayBalance {
-                                Text((account.isLiability || balance < 0 ? "−" : "") + formatDollars(abs(balance), cents: true))
-                                    .font(.system(size: 18, weight: .medium))
-                                    .foregroundStyle(account.isLiability || balance < 0 ? Theme.coral : Theme.text)
-                            } else {
-                                Text("—").foregroundStyle(Theme.dim)
-                            }
+                            .padding(14)
+                            .background(Theme.text.opacity(0.06))
                         }
-                        .padding(14)
-                        .background(Theme.fill)
                     }
                 } else {
                     Text("Connect a bank to see live balances here.")
@@ -622,6 +678,12 @@ struct FinanceView: View {
         .padding(20)
     }
 
+    private func sectionChevron(_ open: Bool) -> some View {
+        Text(open ? "▴" : "▾")
+            .font(.system(size: 10))
+            .foregroundStyle(Theme.dim)
+    }
+
     private func financeRead(spent: Double, income: Double, over: Bool, data: AppData, period: [LedgerRow]) -> String {
         var loudest: String?
         var loudestGap = 0.0
@@ -649,11 +711,113 @@ struct FinanceView: View {
         return "Set category limits in Manage so Guardian can rank what’s actually loud."
     }
 
+    private func budgetTiles(options: [CategoryOption], period: [LedgerRow], data: AppData) -> [BudgetTile] {
+        options
+            .map { option -> BudgetTile in
+                let transactions = period
+                    .filter { !$0.isIncome && $0.amount(in: option.id) > 0 }
+                    .sorted { $0.date > $1.date }
+                let spend = transactions.reduce(0) { $0 + $1.amount(in: option.id) }
+                let limit = data.budgets.first { $0.category == option.id }?.monthlyLimit ?? 0
+                return BudgetTile(
+                    id: option.id,
+                    label: option.label,
+                    spend: spend,
+                    limit: limit,
+                    isUncategorized: option.id == SpendCategory.uncategorized.rawValue,
+                    isCustom: option.isCustom,
+                    transactions: transactions
+                )
+            }
+            .filter { $0.spend > 0 || $0.limit > 0 || $0.isUncategorized || $0.isCustom }
+            .sorted { lhs, rhs in
+                if lhs.isUncategorized != rhs.isUncategorized { return !lhs.isUncategorized }
+                if lhs.spend != rhs.spend { return lhs.spend > rhs.spend }
+                return lhs.label.localizedCaseInsensitiveCompare(rhs.label) == .orderedAscending
+            }
+    }
+
+    /// Keeps two tiles per row. An open budget becomes a full-width row, and the
+    /// following tile slides into the open slot so the grid does not leave a gap.
+    private func budgetGridRows(_ tiles: [BudgetTile]) -> [BudgetGridRow] {
+        guard let openId = expandedBudget, let openIndex = tiles.firstIndex(where: { $0.id == openId }) else {
+            return pairTiles(tiles)
+        }
+        var rows: [BudgetGridRow] = []
+        var pending: BudgetTile?
+        var skip = Set<Int>()
+        var index = 0
+        while index < tiles.count {
+            if skip.contains(index) {
+                index += 1
+                continue
+            }
+            let tile = tiles[index]
+            if index == openIndex {
+                if let held = pending {
+                    if let partner = ((index + 1)..<tiles.count).first(where: { !skip.contains($0) }) {
+                        rows.append(.pair(held, tiles[partner]))
+                        skip.insert(partner)
+                    } else {
+                        rows.append(.pair(held, nil))
+                    }
+                    pending = nil
+                }
+                rows.append(.expanded(tile))
+                index += 1
+                continue
+            }
+            if let held = pending {
+                rows.append(.pair(held, tile))
+                pending = nil
+            } else {
+                pending = tile
+            }
+            index += 1
+        }
+        if let pending {
+            rows.append(.pair(pending, nil))
+        }
+        return rows
+    }
+
+    private func pairTiles(_ tiles: [BudgetTile]) -> [BudgetGridRow] {
+        var rows: [BudgetGridRow] = []
+        var index = 0
+        while index < tiles.count {
+            let next = index + 1 < tiles.count ? tiles[index + 1] : nil
+            rows.append(.pair(tiles[index], next))
+            index += next == nil ? 1 : 2
+        }
+        return rows
+    }
+
     private func addSheet(options: [CategoryOption]) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            NightKicker(text: "New transaction")
-            Toggle("Income", isOn: $isIncome).tint(Theme.lime).foregroundStyle(Theme.text)
-            NightField(title: "Amount", text: $amount, keyboard: .decimalPad)
+            sheetHandle
+            HStack {
+                NightKicker(text: "New transaction")
+                Spacer()
+                Button("CLOSE") { showAdd = false }
+                    .font(TypeScale.kicker)
+                    .foregroundStyle(Theme.muted)
+            }
+            HStack(spacing: 2) {
+                sheetModeButton("Expense", on: !isIncome) { isIncome = false }
+                sheetModeButton("Income", on: isIncome) { isIncome = true }
+            }
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("$")
+                    .font(.system(size: 40, weight: .medium))
+                    .foregroundStyle(Theme.faint)
+                TextField("0.00", text: $amount)
+                    .keyboardType(.decimalPad)
+                    .font(.system(size: 40, weight: .medium))
+                    .foregroundStyle(Theme.text)
+                    .tint(Theme.lime)
+            }
+            .padding(.bottom, 8)
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairlineStrong).frame(height: 1) }
             NightField(title: "Description", text: $description)
             if !isIncome {
                 Menu {
@@ -665,12 +829,15 @@ struct FinanceView: View {
                         Text("Category")
                             .foregroundStyle(Theme.muted)
                         Spacer()
-                        Text(categoryLabel(category, custom: store.data.customCategories))
+                        Text("\(categoryLabel(category, custom: store.data.customCategories)) ▾")
                             .foregroundStyle(Theme.lime)
                     }
+                    .font(.system(size: 15))
+                    .padding(14)
+                    .background(Theme.fill)
                 }
             }
-            NightAction(label: "Save", enabled: Double(amount) != nil) {
+            NightAction(label: "Save", enabled: (Double(amount) ?? 0) > 0) {
                 guard let value = Double(amount), value > 0 else { return }
                 Task {
                     await store.addTransaction(
@@ -688,33 +855,83 @@ struct FinanceView: View {
             }
             Spacer()
         }
-        .padding(24)
+        .padding(.horizontal, 24)
+        .padding(.top, 10)
+        .padding(.bottom, 24)
         .background(Theme.bg)
+    }
+
+    private func sheetModeButton(_ label: String, on: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(label)
+                .font(TypeScale.kicker)
+                .tracking(0.8)
+                .textCase(.uppercase)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+                .foregroundStyle(on ? Theme.bg : Theme.muted)
+                .background(on ? Theme.lime : Theme.fill)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var sheetHandle: some View {
+        Rectangle()
+            .fill(Theme.hairlineStrong)
+            .frame(width: 36, height: 4)
+            .frame(maxWidth: .infinity)
     }
 
     private var manageSheet: some View {
         let options = CategoryEngine.options(custom: store.data.customCategories, includeIncome: false)
+        let allocated = store.data.budgets.reduce(0) { $0 + $1.monthlyLimit }
         return VStack(alignment: .leading, spacing: 16) {
+            sheetHandle
             HStack {
-                NightKicker(text: "Categories")
+                NightKicker(text: "Budget limits")
                 Spacer()
                 Button("CLOSE") { showManage = false }
                     .font(TypeScale.kicker)
                     .foregroundStyle(Theme.muted)
             }
-            Text("Add a category and its monthly limit together. Change limits here.")
-                .font(.system(size: 13))
-                .foregroundStyle(Theme.muted)
-            NightField(title: "New category", text: $newCategoryName)
-            HStack {
-                NightField(title: "Monthly limit", text: $newCategoryLimit, keyboard: .decimalPad)
-                Button("Add") { addManagedCategory() }
+            HStack(alignment: .firstTextBaseline) {
+                Text("Add a category and its monthly limit together.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.muted)
+                Spacer(minLength: 8)
+                Text("\(formatDollars(allocated)) / mo allocated")
                     .font(TypeScale.kicker)
-                    .foregroundStyle(Theme.bg)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
-                    .background(Theme.lime)
+                    .foregroundStyle(Theme.lime)
+                    .fixedSize()
             }
+            HStack(spacing: 2) {
+                TextField("New category", text: $newCategoryName)
+                    .padding(12)
+                    .background(Theme.fill)
+                    .foregroundStyle(Theme.text)
+                    .tint(Theme.lime)
+                TextField("Limit", text: $newCategoryLimit)
+                    .keyboardType(.decimalPad)
+                    .padding(12)
+                    .frame(width: 84)
+                    .background(Theme.fill)
+                    .foregroundStyle(Theme.text)
+                    .tint(Theme.lime)
+                Button {
+                    addManagedCategory()
+                } label: {
+                    Text("Add")
+                        .font(TypeScale.kicker)
+                        .tracking(0.8)
+                        .textCase(.uppercase)
+                        .padding(.horizontal, 14)
+                        .frame(maxHeight: .infinity)
+                        .background(Theme.lime)
+                        .foregroundStyle(Theme.bg)
+                }
+                .buttonStyle(.plain)
+            }
+            .frame(height: 46)
             if let error = store.lastError, !error.isEmpty {
                 Text(error)
                     .font(.system(size: 13))
@@ -724,22 +941,33 @@ struct FinanceView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(options) { option in
                         let current = store.data.budgets.first { $0.category == option.id }?.monthlyLimit ?? 0
-                        HStack(spacing: 8) {
+                        let saved = savedLimitIds.contains(option.id)
+                        HStack(spacing: 10) {
                             Text(option.label)
+                                .font(.system(size: 15))
                                 .foregroundStyle(Theme.text)
                                 .lineLimit(1)
-                            TextField("Limit", text: limitDraft(option.id, current: current))
+                            Spacer(minLength: 8)
+                            Text("$")
+                                .font(.system(size: 13, design: .monospaced))
+                                .foregroundStyle(Theme.faint)
+                            TextField("—", text: limitDraft(option.id, current: current))
                                 .keyboardType(.decimalPad)
-                                .padding(10)
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 9)
                                 .background(Theme.fill)
                                 .foregroundStyle(Theme.text)
-                                .frame(width: 88)
-                            Button("Save") {
-                                guard let value = Double(limitDrafts[option.id] ?? ""), value > 0 else { return }
+                                .tint(Theme.lime)
+                                .frame(width: 84)
+                            Button(saved ? "Saved" : "Save") {
+                                let draft = limitDrafts[option.id] ?? (current > 0 ? String(format: "%g", current) : "")
+                                guard let value = Double(draft), value > 0 else { return }
+                                savedLimitIds.insert(option.id)
                                 Task { await store.addBudget(category: option.id, monthlyLimit: value) }
                             }
                             .font(TypeScale.kicker)
-                            .foregroundStyle(Theme.lime)
+                            .textCase(.uppercase)
+                            .foregroundStyle(saved ? Theme.faint : Theme.lime)
                             if option.canDelete {
                                 Button("Delete") {
                                     Task {
@@ -750,23 +978,29 @@ struct FinanceView: View {
                                     }
                                 }
                                 .font(TypeScale.kicker)
+                                .textCase(.uppercase)
                                 .foregroundStyle(Theme.coral)
                             }
                         }
-                        .padding(.vertical, 10)
+                        .padding(.vertical, 8)
                         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
                     }
                 }
             }
         }
-        .padding(24)
+        .padding(.horizontal, 24)
+        .padding(.top, 10)
+        .padding(.bottom, 24)
         .background(Theme.bg)
     }
 
     private func limitDraft(_ id: String, current: Double) -> Binding<String> {
         Binding(
             get: { limitDrafts[id] ?? (current > 0 ? String(format: "%g", current) : "") },
-            set: { limitDrafts[id] = $0 }
+            set: {
+                limitDrafts[id] = $0
+                savedLimitIds.remove(id)
+            }
         )
     }
 
@@ -777,6 +1011,7 @@ struct FinanceView: View {
             store.lastError = "Add a monthly limit with the category."
             return
         }
+        store.lastError = nil
         Task {
             let created = await store.addCustomCategory(label: name)
             guard created, let match = store.data.customCategories.first(where: { $0.label.caseInsensitiveCompare(name) == .orderedSame }) else { return }
@@ -797,6 +1032,179 @@ struct FinanceView: View {
             },
             onCancel: { splitEvent = nil }
         )
+    }
+}
+
+private struct BudgetTile: Identifiable {
+    var id: String
+    var label: String
+    var spend: Double
+    var limit: Double
+    var isUncategorized: Bool
+    var isCustom: Bool
+    var transactions: [LedgerRow]
+
+    var hasLimit: Bool { limit > 0 }
+    var ratio: Double { hasLimit ? spend / limit : 0 }
+    var over: Bool { hasLimit && ratio >= 1 }
+    var close: Bool { hasLimit && ratio >= 0.85 && ratio < 1 }
+
+    var pctLabel: String {
+        if isUncategorized { return "SORT" }
+        guard hasLimit else { return "" }
+        return "\(Int(ratio * 100))%"
+    }
+
+    var pctColor: Color {
+        if isUncategorized { return Theme.amber }
+        if over { return Theme.coral }
+        if close { return Theme.amber }
+        return Theme.dim
+    }
+
+    var amountText: String {
+        if isUncategorized || !hasLimit { return formatDollars(spend) }
+        return formatDollars(abs(limit - spend))
+    }
+
+    var amountColor: Color {
+        if isUncategorized { return Theme.amber }
+        if over { return Theme.coral }
+        return Theme.text
+    }
+
+    var subline: String {
+        if isUncategorized { return "\(transactions.count) unsorted" }
+        guard hasLimit else { return "no limit" }
+        if limit - spend >= 0 { return "left of \(formatDollars(limit))" }
+        return "over \(formatDollars(limit))"
+    }
+
+    var meterRatio: Double { isUncategorized ? 0 : ratio }
+    var meterColor: Color {
+        if over { return Theme.coral }
+        if close { return Theme.amber }
+        return Theme.text.opacity(0.35)
+    }
+
+    var spectrumColor: Color {
+        if over { return Theme.coral }
+        if close { return Theme.amber }
+        return Theme.text.opacity(0.45)
+    }
+
+    var listHead: String {
+        let count = transactions.count
+        return count > 5 ? "5 LATEST OF \(count)" : "\(count) LATEST"
+    }
+
+    var spendLimitText: String {
+        "\(formatDollars(spend)) / \(hasLimit ? formatDollars(limit) : "—")"
+    }
+}
+
+private enum BudgetGridRow: Identifiable {
+    case pair(BudgetTile, BudgetTile?)
+    case expanded(BudgetTile)
+
+    var id: String {
+        switch self {
+        case let .pair(left, right):
+            "pair-\(left.id)-\(right?.id ?? "solo")"
+        case let .expanded(tile):
+            "expanded-\(tile.id)"
+        }
+    }
+}
+
+private struct SpectrumSegment: Identifiable {
+    var id: String
+    var label: String
+    var limit: Double
+    var ratio: Double
+    var color: Color
+
+    var abbr: String { String(label.prefix(3)).uppercased() }
+}
+
+private struct BudgetSpectrumBar: View {
+    var segments: [SpectrumSegment]
+    var expandedId: String?
+    var onSelect: (String) -> Void
+
+    var body: some View {
+        let total = segments.reduce(0) { $0 + $1.limit }
+        VStack(alignment: .leading, spacing: 6) {
+            if segments.isEmpty || total <= 0 {
+                Rectangle()
+                    .fill(Theme.fillTrack)
+                    .frame(height: 30)
+            } else {
+                GeometryReader { geo in
+                    let gap = CGFloat(max(segments.count - 1, 0)) * 2
+                    let usable = max(0, geo.size.width - gap)
+                    HStack(spacing: 2) {
+                        ForEach(segments) { segment in
+                            let width = usable * CGFloat(segment.limit / total)
+                            Button {
+                                onSelect(segment.id)
+                            } label: {
+                                ZStack(alignment: .leading) {
+                                    Rectangle().fill(Theme.fillTrack)
+                                    Rectangle()
+                                        .fill(segment.color)
+                                        .frame(width: max(0, width * min(1, segment.ratio)))
+                                }
+                                .frame(width: width, height: 30)
+                                .overlay {
+                                    if expandedId == segment.id {
+                                        Rectangle().strokeBorder(Theme.lime, lineWidth: 1)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(segment.label)
+                        }
+                    }
+                }
+                .frame(height: 30)
+
+                GeometryReader { geo in
+                    let gap = CGFloat(max(segments.count - 1, 0)) * 2
+                    let usable = max(0, geo.size.width - gap)
+                    HStack(spacing: 2) {
+                        ForEach(segments) { segment in
+                            let share = segment.limit / total
+                            let width = usable * CGFloat(share)
+                            Text(share > 0.07 ? segment.abbr : "")
+                                .font(.system(size: 8, design: .monospaced))
+                                .tracking(0.4)
+                                .foregroundStyle(expandedId == segment.id ? Theme.lime : Theme.faint)
+                                .lineLimit(1)
+                                .frame(width: width, alignment: .leading)
+                        }
+                    }
+                }
+                .frame(height: 12)
+            }
+        }
+    }
+}
+
+private struct BudgetMeter: View {
+    var ratio: Double
+    var color: Color
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(Theme.fillTrack)
+                Rectangle()
+                    .fill(color)
+                    .frame(width: geo.size.width * min(1, max(0, ratio)))
+            }
+        }
+        .frame(height: 3)
     }
 }
 
@@ -935,34 +1343,48 @@ private struct SplitTransactionSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            Rectangle()
+                .fill(Theme.hairlineStrong)
+                .frame(width: 36, height: 4)
+                .frame(maxWidth: .infinity)
             NightKicker(text: "Split transaction")
             Text(row.name)
                 .font(.system(size: 18, weight: .medium))
                 .foregroundStyle(Theme.text)
             HStack {
-                Text("Total \(formatDollars(row.amount, cents: true))")
+                Text("TOTAL \(formatDollars(row.amount, cents: true))")
                 Spacer()
-                Text(abs(remaining) < 0.05 ? "Balanced" : "Left \(formatDollars(remaining, cents: true))")
+                Text(abs(remaining) < 0.05 ? "BALANCED" : "LEFT \(formatDollars(remaining, cents: true))")
                     .foregroundStyle(canSave ? Theme.lime : Theme.coral)
             }
             .font(TypeScale.kicker)
             .foregroundStyle(Theme.dim)
+            splitBar
 
             ForEach($lines) { $line in
-                HStack {
+                HStack(spacing: 2) {
                     Menu {
                         ForEach(options) { option in
                             Button(option.label) { line.category = option.id }
                         }
                     } label: {
-                        Text(categoryLabel(line.category, custom: custom))
+                        Text("\(categoryLabel(line.category, custom: custom)) ▾")
+                            .font(.system(size: 15))
                             .foregroundStyle(Theme.lime)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 12)
+                            .background(Theme.text.opacity(0.06))
                     }
                     TextField("Amount", text: $line.amount)
                         .keyboardType(.decimalPad)
-                        .padding(10)
+                        .multilineTextAlignment(.trailing)
+                        .padding(12)
+                        .frame(width: 96)
                         .background(Theme.fill)
                         .foregroundStyle(Theme.text)
+                        .tint(Theme.lime)
                     if lines.count > 2 {
                         Button("×") {
                             lines.removeAll { $0.id == line.id }
@@ -973,7 +1395,7 @@ private struct SplitTransactionSheet: View {
             }
 
             HStack {
-                Button("Add category") {
+                Button("+ Add category") {
                     let next = options.first { option in !lines.contains { $0.category == option.id } }?.id ?? SpendCategory.other.rawValue
                     lines.append(SplitLine(id: newId(), category: next, amount: remaining > 0 ? String(format: "%.2f", remaining) : "0"))
                 }
@@ -986,15 +1408,44 @@ private struct SplitTransactionSheet: View {
                 .foregroundStyle(Theme.lime)
             }
             .font(TypeScale.kicker)
+            .textCase(.uppercase)
 
             NightAction(label: "Save split", enabled: canSave) { onSave(parsed) }
             Button("Cancel", action: onCancel)
                 .font(TypeScale.kicker)
+                .textCase(.uppercase)
                 .foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity)
             Spacer()
         }
-        .padding(24)
+        .padding(.horizontal, 24)
+        .padding(.top, 10)
+        .padding(.bottom, 24)
         .background(Theme.bg)
+    }
+
+    private var splitBar: some View {
+        let colors: [Color] = [Theme.lime, Theme.text.opacity(0.55), Theme.amber, Theme.dim, Theme.ice]
+        let weights = lines.map { max(0, Double($0.amount) ?? 0) }
+        let remainder = max(0, remaining)
+        let scale = max(row.amount, weights.reduce(0, +), 0.01)
+        return GeometryReader { geo in
+            let visible = weights.enumerated().filter { $0.element > 0 }
+            let gapCount = max(visible.count + (remainder > 0.05 ? 1 : 0) - 1, 0)
+            let usable = max(0, geo.size.width - CGFloat(gapCount) * 2)
+            HStack(spacing: 2) {
+                ForEach(Array(visible), id: \.offset) { item in
+                    Rectangle()
+                        .fill(colors[item.offset % colors.count])
+                        .frame(width: usable * item.element / scale)
+                }
+                if remainder > 0.05 {
+                    Rectangle()
+                        .fill(Theme.fillTrack)
+                        .frame(width: usable * remainder / scale)
+                }
+            }
+        }
+        .frame(height: 6)
     }
 }
