@@ -107,6 +107,7 @@ final class HabitNotificationStore {
                 )
             )
         }
+        requests.insert(contentsOf: StakeWatch.reminders(data: data, now: now), at: 0)
         requests.append(weeklyCheckInRequest(weekday: data.weeklyCheckInWeekday))
         for request in requests.prefix(60) {
             try? await UNUserNotificationCenter.current().add(request)

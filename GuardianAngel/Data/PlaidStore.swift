@@ -17,7 +17,7 @@ struct PlaidExchange: Decodable {
     var itemId: String
 }
 
-struct PlaidAccount: Decodable, Identifiable, Equatable {
+struct PlaidAccount: Codable, Identifiable, Equatable {
     var id: String
     var name: String
     var officialName: String?
@@ -49,7 +49,7 @@ struct PlaidAccountsResponse: Decodable {
     var institutionName: String?
 }
 
-struct PlaidBankTransaction: Decodable, Identifiable, Equatable {
+struct PlaidBankTransaction: Codable, Identifiable, Equatable {
     var id: String
     var date: String
     var name: String
@@ -92,6 +92,8 @@ final class PlaidStore {
     private var client: SupabaseClient?
     private var authSession: ASWebAuthenticationSession?
     private var pollTask: Task<String?, Never>?
+    private var refreshTask: Task<Void, Never>?
+    private var refreshGeneration = 0
 
     var statusLabel: String {
         if isConnecting { return "Opening Plaid…" }
@@ -113,40 +115,69 @@ final class PlaidStore {
         guard let userId else { return }
         switch await loadRemote(userId: userId) {
         case .linked(let access, let item):
-            accessToken = access
-            itemId = item
+            adopt(access: access, item: item, userId: userId)
             persistLocal(userId: userId, access: access, item: item)
         case .disconnected:
             clearLocal(userId: userId)
+            clearCache(userId: userId)
         case .absent:
             if let local = loadLocal(userId: userId) {
-                accessToken = local.access
-                itemId = local.item
+                adopt(access: local.access, item: local.item, userId: userId)
                 await saveRemote(access: local.access, item: local.item)
             }
         case .unavailable:
             if let local = loadLocal(userId: userId) {
-                accessToken = local.access
-                itemId = local.item
+                adopt(access: local.access, item: local.item, userId: userId)
             }
         }
     }
 
     func refresh(api: APIClient) async {
+        if let refreshTask {
+            await refreshTask.value
+            return
+        }
+        let generation = refreshGeneration
+        let task = Task { @MainActor in
+            await self.performRefresh(api: api)
+        }
+        refreshTask = task
+        await task.value
+        if refreshGeneration == generation {
+            refreshTask = nil
+            refreshGeneration += 1
+        }
+    }
+
+    private func performRefresh(api: APIClient) async {
         guard let token = accessToken else { return }
         isLoading = true
         lastError = nil
         defer { isLoading = false }
+        async let accountsResult = api.plaidAccounts(accessToken: token)
+        async let txResult = api.plaidTransactions(accessToken: token)
+        var failures: [String] = []
+        var updated = false
         do {
-            async let accountsResult = api.plaidAccounts(accessToken: token)
-            async let txResult = api.plaidTransactions(accessToken: token)
             let accountsResponse = try await accountsResult
-            let txResponse = try await txResult
             accounts = accountsResponse.accounts
-            institutionName = accountsResponse.institutionName
-            transactions = txResponse.transactions
+            if let name = accountsResponse.institutionName, !name.isEmpty {
+                institutionName = name
+            }
+            updated = true
         } catch {
-            lastError = error.localizedDescription
+            failures.append(error.localizedDescription)
+        }
+        do {
+            let txResponse = try await txResult
+            transactions = txResponse.transactions
+            updated = true
+        } catch {
+            failures.append(error.localizedDescription)
+        }
+        lastError = failures.isEmpty ? nil : failures.joined(separator: "\n")
+        if updated {
+            persistCache()
         }
     }
 
@@ -192,8 +223,7 @@ final class PlaidStore {
                 return
             }
             let exchanged = try await api.exchangePlaidPublicToken(publicToken)
-            accessToken = exchanged.accessToken
-            itemId = exchanged.itemId
+            adopt(access: exchanged.accessToken, item: exchanged.itemId, userId: userId)
             persistLocal(userId: userId, access: exchanged.accessToken, item: exchanged.itemId)
             await saveRemote(access: exchanged.accessToken, item: exchanged.itemId)
             await refresh(api: api)
@@ -208,6 +238,7 @@ final class PlaidStore {
     func disconnect() async {
         if let userId {
             clearLocal(userId: userId)
+            clearCache(userId: userId)
             await saveRemoteDisconnected()
         }
         accessToken = nil
@@ -265,6 +296,38 @@ final class PlaidStore {
 
     private static func accessKey(_ userId: String) -> String { "ga.plaid.access.\(userId)" }
     private static func itemKey(_ userId: String) -> String { "ga.plaid.item.\(userId)" }
+    private static func cacheKey(_ userId: String) -> String { "ga.plaid.cache.\(userId)" }
+
+    private func adopt(access: String, item: String, userId: String) {
+        accessToken = access
+        itemId = item
+        restoreCache(userId: userId)
+    }
+
+    private struct PlaidCache: Codable {
+        var institutionName: String?
+        var accounts: [PlaidAccount]
+        var transactions: [PlaidBankTransaction]
+    }
+
+    private func restoreCache(userId: String) {
+        guard let raw = UserDefaults.standard.data(forKey: Self.cacheKey(userId)),
+              let cache = try? JSONDecoder().decode(PlaidCache.self, from: raw) else { return }
+        if accounts.isEmpty { accounts = cache.accounts }
+        if transactions.isEmpty { transactions = cache.transactions }
+        if institutionName == nil { institutionName = cache.institutionName }
+    }
+
+    private func persistCache() {
+        guard let userId else { return }
+        let cache = PlaidCache(institutionName: institutionName, accounts: accounts, transactions: transactions)
+        guard let encoded = try? JSONEncoder().encode(cache) else { return }
+        UserDefaults.standard.set(encoded, forKey: Self.cacheKey(userId))
+    }
+
+    private func clearCache(userId: String) {
+        UserDefaults.standard.removeObject(forKey: Self.cacheKey(userId))
+    }
 
     private func loadLocal(userId: String) -> (access: String, item: String)? {
         guard let access = UserDefaults.standard.string(forKey: Self.accessKey(userId)), !access.isEmpty else { return nil }

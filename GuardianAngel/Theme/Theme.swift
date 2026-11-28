@@ -37,9 +37,12 @@ extension Color {
 }
 
 enum TypeScale {
-    static let kicker: Font = .system(size: 11, weight: .medium, design: .monospaced)
-    static let body: Font = .system(size: 15, weight: .regular)
+    static let kicker: Font = .system(size: 10, weight: .semibold, design: .monospaced)
+    static let labelMd: Font = .system(size: 11, weight: .medium, design: .monospaced)
+    static let body: Font = .system(size: 14, weight: .regular)
+    static let bodySm: Font = .system(size: 12, weight: .regular)
     static let title: Font = .system(size: 22, weight: .semibold)
+    static let headlineSm: Font = .system(size: 18, weight: .medium)
     static let readout: Font = .system(size: 72, weight: .medium)
-    static let display: Font = .system(size: 22, weight: .medium)
+    static let display: Font = .system(size: 32, weight: .bold)
 }

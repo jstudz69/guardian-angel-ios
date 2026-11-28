@@ -82,6 +82,54 @@ private struct FoodListWrap: Decodable {
     }
 }
 
+enum FoodUnit: String, Identifiable, Hashable {
+    case serving
+    case gram
+    case ounce
+    case milliliter
+    case fluidOunce
+    case cup
+    case tablespoon
+    case teaspoon
+    case piece
+
+    var id: String { rawValue }
+
+    /// Short label stored on the log and shown in the unit row.
+    var label: String {
+        switch self {
+        case .serving: "serving"
+        case .gram: "g"
+        case .ounce: "oz"
+        case .milliliter: "ml"
+        case .fluidOunce: "fl oz"
+        case .cup: "cup"
+        case .tablespoon: "tbsp"
+        case .teaspoon: "tsp"
+        case .piece: "piece"
+        }
+    }
+
+    static let customChoices: [FoodUnit] = [.gram, .ounce, .milliliter, .cup, .tablespoon, .teaspoon, .piece, .serving]
+
+    var step: Double {
+        switch self {
+        case .gram, .milliliter: 10
+        case .ounce, .fluidOunce, .serving: 0.5
+        case .cup: 0.25
+        case .tablespoon, .teaspoon, .piece: 1
+        }
+    }
+
+    var minimum: Double {
+        switch self {
+        case .gram, .milliliter: 1
+        case .tablespoon, .teaspoon, .piece: 1
+        default: 0.25
+        }
+    }
+}
+
 struct FoodServingOption: Decodable, Identifiable {
     var servingId: String
     var description: String
@@ -90,9 +138,25 @@ struct FoodServingOption: Decodable, Identifiable {
     var carbsG: Double
     var fatG: Double
     var isDefault: Bool?
+    var metricAmount: Double?
+    var metricUnit: String?
+    var numberOfUnits: Double?
+    var measurement: String?
     var id: String { servingId }
 
-    init(servingId: String, description: String, calories: Double, proteinG: Double, carbsG: Double, fatG: Double, isDefault: Bool?) {
+    init(
+        servingId: String,
+        description: String,
+        calories: Double,
+        proteinG: Double,
+        carbsG: Double,
+        fatG: Double,
+        isDefault: Bool?,
+        metricAmount: Double? = nil,
+        metricUnit: String? = nil,
+        numberOfUnits: Double? = nil,
+        measurement: String? = nil
+    ) {
         self.servingId = servingId
         self.description = description
         self.calories = calories
@@ -100,6 +164,10 @@ struct FoodServingOption: Decodable, Identifiable {
         self.carbsG = carbsG
         self.fatG = fatG
         self.isDefault = isDefault
+        self.metricAmount = metricAmount
+        self.metricUnit = metricUnit
+        self.numberOfUnits = numberOfUnits
+        self.measurement = measurement
     }
 
     init(from decoder: Decoder) throws {
@@ -111,6 +179,208 @@ struct FoodServingOption: Decodable, Identifiable {
         carbsG = c.flexDouble("carbsG", "carbs_g", "carbohydrate") ?? 0
         fatG = c.flexDouble("fatG", "fat_g", "fat") ?? 0
         isDefault = c.flexBool("isDefault", "is_default")
+        metricAmount = c.flexDouble("metricAmount", "metric_serving_amount", "metricServingAmount")
+        metricUnit = c.flexString("metricUnit", "metric_serving_unit", "metricServingUnit")
+        numberOfUnits = c.flexDouble("numberOfUnits", "number_of_units")
+        measurement = c.flexString("measurement", "measurement_description", "measurementDescription")
+    }
+
+    /// Weight of one of these servings, when the record or its label includes one.
+    var gramsPerServing: Double? {
+        measureAmount(matching: ["g", "gram", "grams"], ounces: true)
+    }
+
+    var millilitersPerServing: Double? {
+        measureAmount(matching: ["ml", "milliliter", "milliliters"], fluidOunces: true)
+    }
+
+    private func measureAmount(matching names: [String], ounces: Bool = false, fluidOunces: Bool = false) -> Double? {
+        if let amount = metricAmount, let unit = Self.canonical(metricUnit), names.contains(unit) || (ounces && unit == "oz") || (fluidOunces && unit == "fl oz") {
+            return Self.asTarget(amount, unit: unit, ounces: ounces, fluidOunces: fluidOunces)
+        }
+        if let amount = numberOfUnits, let unit = Self.canonical(measurement), names.contains(unit) || (ounces && unit == "oz") || (fluidOunces && unit == "fl oz") {
+            return Self.asTarget(amount, unit: unit, ounces: ounces, fluidOunces: fluidOunces)
+        }
+        if let parsed = Self.parseMeasure(description) {
+            let unit = parsed.unit
+            if names.contains(unit) || (ounces && unit == "oz") || (fluidOunces && unit == "fl oz") {
+                return Self.asTarget(parsed.amount, unit: unit, ounces: ounces, fluidOunces: fluidOunces)
+            }
+        }
+        return nil
+    }
+
+    private static func asTarget(_ amount: Double, unit: String, ounces: Bool, fluidOunces: Bool) -> Double? {
+        guard amount > 0 else { return nil }
+        if ounces, unit == "oz" { return amount * 28.349523125 }
+        if fluidOunces, unit == "fl oz" { return amount * 29.5735295625 }
+        return amount
+    }
+
+    private static func canonical(_ raw: String?) -> String? {
+        guard let raw else { return nil }
+        let value = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        switch value {
+        case "g", "gram", "grams": return "g"
+        case "ml", "milliliter", "milliliters", "millilitre", "millilitres": return "ml"
+        case "oz", "ounce", "ounces": return "oz"
+        case "fl oz", "floz", "fluid ounce", "fluid ounces": return "fl oz"
+        default: return value
+        }
+    }
+
+    private static func parseMeasure(_ text: String) -> (amount: Double, unit: String)? {
+        let source = text.lowercased()
+        let patterns = [
+            #"\((\d+(?:\.\d+)?)\s*(fl\s*oz|grams|gram|milliliters|milliliter|ml|oz|g)\)"#,
+            #"(\d+(?:\.\d+)?)\s*(fl\s*oz|grams|gram|milliliters|milliliter|ml|oz|g)\b"#
+        ]
+        for pattern in patterns {
+            guard let regex = try? NSRegularExpression(pattern: pattern),
+                  let match = regex.firstMatch(in: source, range: NSRange(source.startIndex..., in: source)),
+                  match.numberOfRanges == 3,
+                  let amountRange = Range(match.range(at: 1), in: source),
+                  let unitRange = Range(match.range(at: 2), in: source),
+                  let amount = Double(source[amountRange])
+            else { continue }
+            let raw = source[unitRange].replacingOccurrences(of: " ", with: "")
+            let unit = raw.hasPrefix("fl") ? "fl oz" : (canonical(String(source[unitRange])) ?? "")
+            if amount > 0, !unit.isEmpty { return (amount, unit) }
+        }
+        return nil
+    }
+}
+
+enum FoodPortion {
+    struct Resolved {
+        var servingId: String
+        var servingDescription: String
+        var quantity: Double
+        var calories: Double
+        var proteinG: Double
+        var carbsG: Double
+        var fatG: Double
+
+        var totalCalories: Double { calories * quantity }
+    }
+
+    static func units(in servings: [FoodServingOption]) -> [FoodUnit] {
+        var units: [FoodUnit] = [.serving]
+        if anchor(in: servings, grams: true) != nil { units.append(contentsOf: [.gram, .ounce]) }
+        if anchor(in: servings, grams: false) != nil { units.append(contentsOf: [.milliliter, .fluidOunce]) }
+        return units
+    }
+
+    static func resolve(servings: [FoodServingOption], servingId: String?, unit: FoodUnit, amount: Double) -> Resolved? {
+        guard amount > 0 else { return nil }
+        guard let serving = servings.first(where: { $0.servingId == servingId }) ?? servings.first else { return nil }
+        switch unit {
+        case .serving:
+            return Resolved(
+                servingId: serving.servingId,
+                servingDescription: serving.description,
+                quantity: amount,
+                calories: serving.calories,
+                proteinG: serving.proteinG,
+                carbsG: serving.carbsG,
+                fatG: serving.fatG
+            )
+        case .gram, .ounce:
+            guard let anchor = anchor(in: servings, grams: true) else { return nil }
+            let perGram = scale(anchor.option, by: 1 / anchor.amount)
+            let perUnit = unit == .ounce ? multiply(perGram, by: 28.349523125) : perGram
+            return Resolved(
+                servingId: anchor.option.servingId,
+                servingDescription: unit.label,
+                quantity: amount,
+                calories: perUnit.calories,
+                proteinG: perUnit.protein,
+                carbsG: perUnit.carbs,
+                fatG: perUnit.fat
+            )
+        case .milliliter, .fluidOunce:
+            guard let anchor = anchor(in: servings, grams: false) else { return nil }
+            let perMl = scale(anchor.option, by: 1 / anchor.amount)
+            let perUnit = unit == .fluidOunce ? multiply(perMl, by: 29.5735295625) : perMl
+            return Resolved(
+                servingId: anchor.option.servingId,
+                servingDescription: unit.label,
+                quantity: amount,
+                calories: perUnit.calories,
+                proteinG: perUnit.protein,
+                carbsG: perUnit.carbs,
+                fatG: perUnit.fat
+            )
+        case .cup, .tablespoon, .teaspoon, .piece:
+            return nil
+        }
+    }
+
+    /// Converts an amount between units of the same food. Returns nil when the weight is unknown.
+    static func convert(amount: Double, from: FoodUnit, to: FoodUnit, servings: [FoodServingOption], servingId: String?) -> Double? {
+        if from == to { return amount }
+        guard let serving = servings.first(where: { $0.servingId == servingId }) ?? servings.first else { return nil }
+        let grams = serving.gramsPerServing
+        let ml = serving.millilitersPerServing
+        func toGrams(_ unit: FoodUnit, _ value: Double) -> Double? {
+            switch unit {
+            case .serving: return grams.map { $0 * value }
+            case .gram: return value
+            case .ounce: return value * 28.349523125
+            default: return nil
+            }
+        }
+        func toMl(_ unit: FoodUnit, _ value: Double) -> Double? {
+            switch unit {
+            case .serving: return ml.map { $0 * value }
+            case .milliliter: return value
+            case .fluidOunce: return value * 29.5735295625
+            default: return nil
+            }
+        }
+        if let mass = toGrams(from, amount), let per = toGrams(to, 1), per > 0 { return mass / per }
+        if let volume = toMl(from, amount), let per = toMl(to, 1), per > 0 { return volume / per }
+        return nil
+    }
+
+    private struct Anchor {
+        var option: FoodServingOption
+        var amount: Double
+    }
+
+    private struct Macros {
+        var calories: Double
+        var protein: Double
+        var carbs: Double
+        var fat: Double
+    }
+
+    private static func anchor(in servings: [FoodServingOption], grams: Bool) -> Anchor? {
+        let pairs: [(FoodServingOption, Double)] = servings.compactMap { serving in
+            let amount = grams ? serving.gramsPerServing : serving.millilitersPerServing
+            guard let amount else { return nil }
+            return (serving, amount)
+        }
+        guard let best = pairs.max(by: { $0.1 < $1.1 }) else { return nil }
+        return Anchor(option: best.0, amount: best.1)
+    }
+
+    private static func scale(_ serving: FoodServingOption, by factor: Double) -> Macros {
+        Macros(
+            calories: serving.calories * factor,
+            protein: serving.proteinG * factor,
+            carbs: serving.carbsG * factor,
+            fat: serving.fatG * factor
+        )
+    }
+
+    private static func multiply(_ macros: Macros, by factor: Double) -> Macros {
+        Macros(
+            calories: macros.calories * factor,
+            protein: macros.protein * factor,
+            carbs: macros.carbs * factor,
+            fat: macros.fat * factor
+        )
     }
 }
 
@@ -476,11 +746,11 @@ struct APIClient {
     }
 
     func plaidAccounts(accessToken: String) async throws -> PlaidAccountsResponse {
-        try await postJSON("api/plaid/accounts", body: ["access_token": accessToken])
+        try await postJSON("api/plaid/accounts", body: ["access_token": accessToken], timeout: 60)
     }
 
     func plaidTransactions(accessToken: String) async throws -> PlaidTransactionsResponse {
-        try await postJSON("api/plaid/transactions", body: ["access_token": accessToken])
+        try await postJSON("api/plaid/transactions", body: ["access_token": accessToken], timeout: 60)
     }
 
     func analyzeWellness(snapshot: WellnessSnapshot, previous: WellnessProfile?) async throws -> WellnessProfile {
@@ -512,8 +782,8 @@ struct APIClient {
         try await request(try makeURL(path), method: "GET", authorized: authorized)
     }
 
-    private func postJSON<T: Decodable>(_ path: String, body: [String: Any]) async throws -> T {
-        try await request(try makeURL(path), method: "POST", authorized: true, body: try JSONSerialization.data(withJSONObject: body))
+    private func postJSON<T: Decodable>(_ path: String, body: [String: Any], timeout: TimeInterval = 15) async throws -> T {
+        try await request(try makeURL(path), method: "POST", authorized: true, body: try JSONSerialization.data(withJSONObject: body), timeout: timeout)
     }
 
     private func postEncodable<Body: Encodable, T: Decodable>(_ path: String, body: Body, timeout: TimeInterval = 15) async throws -> T {

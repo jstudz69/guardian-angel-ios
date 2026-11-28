@@ -224,6 +224,8 @@ struct Habit: Identifiable, Hashable, Codable {
     var tags: [String] = []
     var priority: TaskPriority = .medium
     var goalId: String? = nil
+    var stake: StakeCommitment? = nil
+    var verification: ItemVerification? = nil
 
     var focusSettings: FocusSettings? { FocusSettings.parse(from: note) }
     var userNote: String? { FocusSettings.stripped(note) }
@@ -251,10 +253,103 @@ struct ActivityItem: Identifiable, Hashable, Codable {
     var priority: TaskPriority = .medium
     var goalId: String? = nil
     var stake: StakeCommitment? = nil
+    var verification: ItemVerification? = nil
 
     var focusSettings: FocusSettings? { FocusSettings.parse(from: note) }
     var userNote: String? { FocusSettings.stripped(note) }
     var resolvedPeriod: DayPeriod { periodFromFields(time: time, period: period) }
+}
+
+/// Location and foreground-app checks that mark a habit or activity done.
+struct ItemVerification: Hashable, Codable, Equatable {
+    var locationOn: Bool = false
+    var address: String?
+    var latitude: Double?
+    var longitude: Double?
+    var windowStart: String?
+    var windowEnd: String?
+    var wiggleMinutes: Int = 15
+    var appTimeOn: Bool = false
+    var appMinutes: Int = 20
+
+    var timedPlace: TimedPlace? {
+        guard locationOn, let address, !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return TimedPlace(
+            address: address,
+            latitude: latitude,
+            longitude: longitude,
+            windowStart: windowStart,
+            windowEnd: windowEnd,
+            wiggleMinutes: wiggleMinutes
+        )
+    }
+
+    var label: String {
+        var parts: [String] = []
+        if locationOn { parts.append("Place") }
+        if appTimeOn { parts.append("\(max(1, appMinutes)) min") }
+        return parts.isEmpty ? "Off" : parts.joined(separator: " · ")
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case locationOn = "location_on"
+        case address
+        case latitude
+        case longitude
+        case windowStart = "window_start"
+        case windowEnd = "window_end"
+        case wiggleMinutes = "wiggle_minutes"
+        case appTimeOn = "app_time_on"
+        case appMinutes = "app_minutes"
+    }
+
+    init(
+        locationOn: Bool = false,
+        address: String? = nil,
+        latitude: Double? = nil,
+        longitude: Double? = nil,
+        windowStart: String? = nil,
+        windowEnd: String? = nil,
+        wiggleMinutes: Int = 15,
+        appTimeOn: Bool = false,
+        appMinutes: Int = 20
+    ) {
+        self.locationOn = locationOn
+        self.address = address
+        self.latitude = latitude
+        self.longitude = longitude
+        self.windowStart = windowStart
+        self.windowEnd = windowEnd
+        self.wiggleMinutes = wiggleMinutes
+        self.appTimeOn = appTimeOn
+        self.appMinutes = appMinutes
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        locationOn = try container.decodeIfPresent(Bool.self, forKey: .locationOn) ?? false
+        address = try container.decodeIfPresent(String.self, forKey: .address)
+        latitude = try container.decodeIfPresent(Double.self, forKey: .latitude)
+        longitude = try container.decodeIfPresent(Double.self, forKey: .longitude)
+        windowStart = try container.decodeIfPresent(String.self, forKey: .windowStart)
+        windowEnd = try container.decodeIfPresent(String.self, forKey: .windowEnd)
+        wiggleMinutes = try container.decodeIfPresent(Int.self, forKey: .wiggleMinutes) ?? 15
+        appTimeOn = try container.decodeIfPresent(Bool.self, forKey: .appTimeOn) ?? false
+        appMinutes = try container.decodeIfPresent(Int.self, forKey: .appMinutes) ?? 20
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(locationOn, forKey: .locationOn)
+        try container.encodeIfPresent(address, forKey: .address)
+        try container.encodeIfPresent(latitude, forKey: .latitude)
+        try container.encodeIfPresent(longitude, forKey: .longitude)
+        try container.encodeIfPresent(windowStart, forKey: .windowStart)
+        try container.encodeIfPresent(windowEnd, forKey: .windowEnd)
+        try container.encode(wiggleMinutes, forKey: .wiggleMinutes)
+        try container.encode(appTimeOn, forKey: .appTimeOn)
+        try container.encode(appMinutes, forKey: .appMinutes)
+    }
 }
 
 struct DayCompletion: Identifiable, Hashable, Codable {
@@ -312,6 +407,16 @@ struct FoodLog: Identifiable, Hashable, Codable {
     var proteinG: Double
     var carbsG: Double
     var fatG: Double
+    var portionLabel: String {
+        let count = quantity == 0 ? 1 : quantity
+        let shown = count.rounded() == count ? String(Int(count)) : String(format: "%g", count)
+        let unit = servingDescription.trimmingCharacters(in: .whitespaces)
+        let short: Set<String> = ["g", "ml", "oz", "fl oz", "cup", "tbsp", "tsp", "piece", "serving"]
+        if short.contains(unit) { return "\(shown) \(unit)" }
+        if abs(count - 1) < 0.001 { return unit }
+        return "\(shown) × \(unit)"
+    }
+
     var loggedAt: String
 }
 
@@ -493,6 +598,27 @@ func matchesSchedule(repeat pattern: RepeatPattern, date: String, weekdayTarget:
         let days = weekdays.isEmpty ? (weekdayTarget.map { [$0] } ?? []) : weekdays
         return days.contains(weekday(of: date))
     }
+}
+
+/// A stake counts on a day only after it starts, and only when that day is on the habit or activity schedule.
+/// Goals pass `pattern: nil` and count every day from `startsOn`.
+func stakeIsDue(
+    on date: String,
+    startsOn: String,
+    pattern: RepeatPattern?,
+    weekdayTarget: Int? = nil,
+    weekdays: [Int] = [],
+    dueDate: String? = nil
+) -> Bool {
+    guard date >= startsOn else { return false }
+    guard let pattern else { return true }
+    return matchesSchedule(
+        repeat: pattern,
+        date: date,
+        weekdayTarget: weekdayTarget,
+        weekdays: weekdays,
+        dueDate: dueDate
+    )
 }
 
 func buildMyDayItems(from data: AppData, date: String, plan: AppliedDayPlan? = nil, events: [CalendarEvent] = []) -> [DayItem] {

@@ -433,6 +433,23 @@ func testGoalBlockSeparatesFromLongWork() async {
     }
 }
 
+func testStakeSkipsWorkoutOffDays() {
+    let days = [1, 2, 3, 5, 6]
+    let start = "2026-11-26"
+    if stakeIsDue(on: start, startsOn: start, pattern: .custom, weekdayTarget: 1, weekdays: days) {
+        fail("thursday is a workout off day and should not carry the stake target")
+    }
+    if !stakeIsDue(on: "2026-11-27", startsOn: start, pattern: .custom, weekdayTarget: 1, weekdays: days) {
+        fail("friday should carry the workout stake")
+    }
+    if stakeIsDue(on: "2026-11-29", startsOn: start, pattern: .custom, weekdayTarget: 1, weekdays: days) {
+        fail("sunday should stay off")
+    }
+    if stakeIsDue(on: "2026-11-25", startsOn: start, pattern: .custom, weekdayTarget: 1, weekdays: days) {
+        fail("a stake should not count before it starts")
+    }
+}
+
 func testDeepWorkDoesNotRunIntoLaterWork() async {
     var data = AppData()
     data.habits = [habit("office", "Office", time: "17:00", minutes: 120)]
@@ -474,6 +491,7 @@ struct ScheduleCheckMain {
         testHourSqueezedBeforeBusinessBreaks()
         testFixedClocksStayStacked()
         testFixedLongBlockStaysWhole()
+        testStakeSkipsWorkoutOffDays()
         testCollapsedFocusShowsTheBreak()
         await testLinkedGoalSkipsExtraBlock()
         await testUncoveredGoalGetsOneBlock()

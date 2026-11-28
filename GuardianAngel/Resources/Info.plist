@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Trellis</string>
+	<string>Trellis 2</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -43,7 +43,7 @@
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>Trellis does not write to Apple Health; this permission is unused.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Trellis uses your location to estimate commute time and to suggest nearby addresses.</string>
+	<string>Trellis uses your location to estimate commute time, suggest addresses, and check whether you are at a place you staked, such as a gym, while the app is open.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

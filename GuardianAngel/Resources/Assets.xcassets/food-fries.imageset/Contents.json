@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "food-fries.jpg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

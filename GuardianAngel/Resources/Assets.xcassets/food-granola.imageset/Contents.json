@@ -1,0 +1,12 @@
+{
+  "images" : [
+    {
+      "filename" : "food-granola.jpg",
+      "idiom" : "universal"
+    }
+  ],
+  "info" : {
+    "author" : "xcode",
+    "version" : 1
+  }
+}

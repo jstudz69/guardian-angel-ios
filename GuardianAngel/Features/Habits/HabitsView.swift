@@ -8,6 +8,7 @@ struct HabitsView: View {
     @Environment(SessionStore.self) private var session
     @Environment(HealthMetricsStore.self) private var health
     @Environment(HabitNotificationStore.self) private var notifications
+    @Environment(AppUsageStore.self) private var usage
     @State private var sub: Sub = .myDay
     @State private var selectedDate = dateKey()
     @State private var search = ""
@@ -61,34 +62,22 @@ struct HabitsView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(Sub.allCases, id: \.self) { item in
-                        Button {
+                        NightChip(label: item.rawValue, on: sub == item) {
                             sub = item
                             search = ""
-                        } label: {
-                            Text(item.rawValue)
-                                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                .tracking(1.0)
-                                .textCase(.uppercase)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .foregroundStyle(sub == item ? Theme.lime : Theme.muted)
-                                .overlay {
-                                    Rectangle().stroke(sub == item ? Theme.lime : Color.clear, lineWidth: 1)
-                                }
                         }
-                        .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
             }
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     switch sub {
                     case .myDay:
                         myDayPane(
+                            items: items,
                             timed: timed,
                             progress: progress,
                             sprints: sprints,
@@ -103,7 +92,7 @@ struct HabitsView: View {
                         routinesPane
                     }
                 }
-                .padding(.bottom, 88)
+                .padding(.bottom, 108)
             }
             .refreshable {
                 await store.refresh()
@@ -122,6 +111,7 @@ struct HabitsView: View {
                 _ = await notifications.requestAccess()
             }
             await notifications.sync(data: store.data, plans: store.appliedPlans, events: calendar.events)
+            await usage.refresh(store: store)
         }
     }
 
@@ -283,96 +273,370 @@ struct HabitsView: View {
 
     @ViewBuilder
     private func myDayPane(
+        items: [DayItem],
         timed: [DayItem],
         progress: (done: Int, total: Int),
         sprints: [DayItem],
         streak: Int,
         applied: AppliedDayPlan?
     ) -> some View {
-        weekScrubber
-        HStack(alignment: .firstTextBaseline) {
-            Text("\(progress.done)")
-                .font(.system(size: 34, weight: .medium))
-            + Text("/\(max(progress.total, 0))")
-                .font(.system(size: 34, weight: .medium))
-                .foregroundColor(Theme.text.opacity(0.35))
-            VStack(alignment: .leading, spacing: 4) {
-                NightKicker(text: streak > 0 ? "\(streak)-day streak" : "no streak", color: Theme.lime)
-                if !sprints.isEmpty {
-                    NightKicker(
-                        text: "\(sprints.filter(\.completed).count)/\(sprints.count) focus",
-                        color: Theme.amber
-                    )
+        let checklist = items.filter { $0.completable && $0.kind != "sleep" }
+        let pct = progress.total > 0 ? Int((Double(progress.done) / Double(progress.total) * 100).rounded()) : 0
+
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Button {
+                    selectedDate = addDays(selectedDate, -1)
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .foregroundStyle(Theme.muted)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                VStack(spacing: 2) {
+                    Text(selectedDate == dateKey() ? "Today" : headerDate(selectedDate))
+                        .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                        .textCase(.uppercase)
+                        .foregroundStyle(Theme.text)
+                    Text(headerDate(selectedDate))
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(Theme.muted)
+                }
+                .frame(maxWidth: .infinity)
+                Button {
+                    selectedDate = addDays(selectedDate, 1)
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(Theme.muted)
+                        .frame(width: 28, height: 28)
+                }
+                .buttonStyle(.plain)
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text(streak > 0 ? "\(streak)-day streak" : "No streak")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .textCase(.uppercase)
+                        .foregroundStyle(Theme.lime)
+                    if !sprints.isEmpty {
+                        Text("\(sprints.filter(\.completed).count)/\(sprints.count) focus")
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(Theme.amber)
+                    }
                 }
             }
-            Spacer()
-            Button {
-                editor = .plan
-            } label: {
-                Text("Plan")
-                    .font(TypeScale.kicker)
-                    .foregroundStyle(Theme.bg)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Theme.lime)
-            }
-            .buttonStyle(.plain)
-        }
-        .foregroundStyle(Theme.text)
-        .padding(20)
-        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+            .padding(12)
+            .instrumentCard()
 
-        if let applied {
-            HStack(spacing: 12) {
+            weekScrubber
+                .instrumentCard()
+
+            HStack {
+                VStack(alignment: .leading, spacing: 4) {
+                    NightKicker(text: "Protocol completion")
+                    Text("\(progress.done)/\(max(progress.total, 0))  (\(pct)%)")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(Theme.text)
+                }
+                Spacer()
+                Button {
+                    sub = .routines
+                } label: {
+                    Text("Manage routines")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .textCase(.uppercase)
+                        .foregroundStyle(Theme.lime)
+                }
+                .buttonStyle(.plain)
                 Button {
                     editor = .plan
                 } label: {
-                    NightKicker(text: "\(applied.intensity.capitalized) plan · \(applied.restMinutes)m rest", color: Theme.lime)
+                    Text("Plan")
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .textCase(.uppercase)
+                        .foregroundStyle(Theme.bg)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 8)
+                        .background(RoundedRectangle(cornerRadius: 4).fill(Theme.lime))
                 }
                 .buttonStyle(.plain)
-                Spacer()
-                Button("Recreate") {
-                    recreateDayPlan()
-                }
-                .font(TypeScale.kicker)
-                .foregroundStyle(Theme.lime)
-                .disabled(applyingPlan)
-                Button("Delete") {
-                    store.clearDayPlan(date: selectedDate)
-                }
-                .font(TypeScale.kicker)
-                .foregroundStyle(Theme.coral)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
-            .background(Theme.urgentFill)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-        }
+            .padding(.horizontal, 4)
 
-        if timed.isEmpty {
-            Text(calendar.isConnected
-                 ? "Nothing scheduled for this day. Tap Plan to have Guardian build a day from your goals, routines, calendar, and recovery."
-                 : "Nothing scheduled for this day. Tap Plan, add a routine or activity, or connect Google Calendar in Profile.")
-                .font(TypeScale.body)
-                .foregroundStyle(Theme.muted)
-                .padding(20)
-        } else {
-            HStack {
-                NightKicker(text: "Day", color: Theme.lime)
-                Spacer()
-                Text(headerDate(selectedDate).uppercased())
-                    .font(TypeScale.kicker)
-                    .foregroundStyle(Theme.quiet)
+            if let applied {
+                HStack(spacing: 12) {
+                    Button { editor = .plan } label: {
+                        NightKicker(text: "\(applied.intensity.capitalized) plan · \(applied.restMinutes)m rest", color: Theme.lime)
+                    }
+                    .buttonStyle(.plain)
+                    Spacer()
+                    Button("Recreate") { recreateDayPlan() }
+                        .font(TypeScale.kicker)
+                        .foregroundStyle(Theme.lime)
+                        .disabled(applyingPlan)
+                    Button("Delete") { store.clearDayPlan(date: selectedDate) }
+                        .font(TypeScale.kicker)
+                        .foregroundStyle(Theme.coral)
+                }
+                .padding(12)
+                .instrumentCard()
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 14)
-            .padding(.bottom, 8)
-            DayTimelineView(date: selectedDate, items: timed, events: calendar.events) { item in
-                Task { await store.toggleDayItem(item, date: selectedDate) }
+
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    NightKicker(text: "My day checklist // execution matrix", color: Theme.lime)
+                    Spacer()
+                    Text(TimeZone.current.abbreviation() ?? "LOCAL")
+                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                        .foregroundStyle(Theme.muted)
+                }
+                if checklist.isEmpty && timed.isEmpty {
+                    Text(calendar.isConnected
+                         ? "Nothing scheduled for this day. Tap Plan to have Guardian build a day from your goals, routines, calendar, and recovery."
+                         : "Nothing scheduled for this day. Tap Plan, add a routine or activity, or connect Google Calendar in Profile.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.muted)
+                } else {
+                    ForEach(checklist.isEmpty ? timed : checklist) { item in
+                        Button {
+                            Task { await store.toggleDayItem(item, date: selectedDate) }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: item.completed ? "checkmark.square.fill" : "square")
+                                    .font(.system(size: 18))
+                                    .foregroundStyle(item.completed ? Theme.lime : Theme.faint)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(item.title)
+                                        .font(.system(size: 15, weight: .medium))
+                                        .foregroundStyle(item.completed ? Theme.faint : Theme.text)
+                                        .strikethrough(item.completed)
+                                        .lineLimit(1)
+                                    Text(checklistMeta(item))
+                                        .font(.system(size: 11, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(Theme.muted)
+                                }
+                                Spacer()
+                                Text(item.completed ? "Done" : "Pending")
+                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .textCase(.uppercase)
+                                    .foregroundStyle(item.completed ? Theme.lime : Theme.dim)
+                            }
+                            .padding(12)
+                            .background(Theme.bgRaised)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 8).stroke(Theme.hairline, lineWidth: 1)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
-            .padding(.top, 4)
-            .padding(.bottom, 12)
+
+            stakesBay
+            consistencyBay
         }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+    }
+
+    private func checklistMeta(_ item: DayItem) -> String {
+        let clock = item.time.flatMap { minutesFromClock($0) }.map(formatClockLabel) ?? "Anytime"
+        let length = formatDurationMinutes(item.durationMinutes)
+        if length == "—" || length.isEmpty { return clock }
+        return "\(clock) · \(length)"
+    }
+
+    private var stakesBay: some View {
+        let habitStake = store.data.habits.first { $0.stake != nil }
+        let goal = behaviorGoals.first { $0.stake != nil } ?? behaviorGoals.first { !$0.completed }
+        if let habitStake {
+            return AnyView(habitStakeCard(habitStake))
+        }
+        return AnyView(goalStakeCard(goal))
+    }
+
+    private func habitStakeCard(_ habit: Habit) -> some View {
+        Button { editor = .routine(habit) } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Active habit stake")
+                            .font(TypeScale.kicker)
+                            .tracking(1.4)
+                            .textCase(.uppercase)
+                            .foregroundStyle(Theme.muted)
+                        Text(habit.name)
+                            .font(TypeScale.headlineSm)
+                            .foregroundStyle(Theme.text)
+                    }
+                    Spacer()
+                    StatusBadge(text: habit.stake?.isLocked() == true ? "Locked" : "Set", color: Theme.amber)
+                }
+                if let stake = habit.stake {
+                    let due = stakeIsDue(
+                        on: dateKey(),
+                        startsOn: stake.startsOn,
+                        pattern: habit.repeat,
+                        weekdayTarget: habit.repeatWeekday,
+                        weekdays: habit.repeatWeekdays
+                    )
+                    Text(stakeMoney(stake.stakeCents))
+                        .font(TypeScale.display)
+                        .foregroundStyle(Theme.coral)
+                    if due {
+                        Text(stake.proofLine)
+                            .font(TypeScale.bodySm)
+                            .foregroundStyle(Theme.muted)
+                        if let note = StakeWatch.shared.note(kind: "routine", id: habit.id) {
+                            if let health = note.health {
+                                Text(health)
+                                    .font(TypeScale.bodySm)
+                                    .foregroundStyle(Theme.lime)
+                            }
+                            if let place = note.place {
+                                Text(place)
+                                    .font(TypeScale.bodySm)
+                                    .foregroundStyle(note.placeHit == true ? Theme.lime : Theme.amber)
+                            }
+                        }
+                    } else {
+                        Text(dateKey() < stake.startsOn ? "Not started" : "Off today")
+                            .font(TypeScale.bodySm)
+                            .foregroundStyle(Theme.amber)
+                        Text("\(stake.proofLine) · \(repeatLabel(habit.repeat, weekday: habit.repeatWeekday, weekdays: habit.repeatWeekdays))")
+                            .font(TypeScale.bodySm)
+                            .foregroundStyle(Theme.muted)
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .padding(14)
+        .instrumentCard()
+    }
+
+    private func goalStakeCard(_ goal: Goal?) -> some View {
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                NightKicker(text: "Stakes & accountability", color: Theme.amber)
+                Spacer()
+                if goal?.stake != nil {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(Theme.amber)
+                }
+            }
+            if let goal {
+                Button { editor = .goal(goal) } label: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 3) {
+                                NightKicker(text: "Active commitment")
+                                Text(goal.title)
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(Theme.text)
+                                    .multilineTextAlignment(.leading)
+                            }
+                            Spacer()
+                            StatusBadge(text: goal.completed ? "Done" : "On track", color: Theme.lime)
+                        }
+                        if let stake = goal.stake {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    NightKicker(text: "Forfeit risk")
+                                    Text(stakeMoney(stake.stakeCents))
+                                        .font(.system(size: 28, weight: .semibold))
+                                        .foregroundStyle(Theme.coral)
+                                    Text(stake.proofLine)
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(Theme.muted)
+                                        .multilineTextAlignment(.leading)
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    NightKicker(text: "Audit deadline")
+                                    Text(stake.lockLabel ?? "Open")
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundStyle(Theme.text)
+                                        .multilineTextAlignment(.trailing)
+                                }
+                            }
+                        } else {
+                            Text("No stake locked. Open this goal to put money on the commitment.")
+                                .font(.system(size: 13))
+                                .foregroundStyle(Theme.muted)
+                                .multilineTextAlignment(.leading)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button { editor = .goal(nil) } label: {
+                    Text("No active commitment. Lock a goal and a stake.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(14)
+        .instrumentCard()
+    }
+
+    private var consistencyBay: some View {
+        let routines = Array(store.data.habits.prefix(6))
+        let days = (0 ..< 7).map { addDays(dateKey(), -6 + $0) }
+        let letters = days.map { weekdayShort($0) }
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                NightKicker(text: "Habits consistency // 7-day")
+                Spacer()
+                let hits = routines.reduce(0) { total, habit in
+                    total + days.filter { day in
+                        store.data.dayCompletions.contains { $0.kind == "routine" && $0.refId == habit.id && $0.date == day }
+                    }.count
+                }
+                let possible = max(routines.count * 7, 1)
+                Text("\(Int((Double(hits) / Double(possible) * 100).rounded()))%")
+                    .font(.system(size: 11, weight: .bold, design: .monospaced))
+                    .foregroundStyle(Theme.lime)
+            }
+            if routines.isEmpty {
+                Text("Routines you add show up here as a week matrix.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(Theme.muted)
+            } else {
+                HStack {
+                    Text("Routine")
+                        .frame(width: 88, alignment: .leading)
+                    ForEach(Array(letters.enumerated()), id: \.offset) { _, letter in
+                        Text(String(letter.prefix(1)))
+                            .frame(maxWidth: .infinity)
+                    }
+                }
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .textCase(.uppercase)
+                .foregroundStyle(Theme.muted)
+                ForEach(routines) { habit in
+                    HStack {
+                        Text(habit.name)
+                            .lineLimit(1)
+                            .frame(width: 88, alignment: .leading)
+                            .foregroundStyle(Theme.text)
+                        ForEach(days, id: \.self) { day in
+                            let on = store.data.dayCompletions.contains { $0.kind == "routine" && $0.refId == habit.id && $0.date == day }
+                            RoundedRectangle(cornerRadius: 2)
+                                .fill(on ? Theme.lime : Theme.text.opacity(0.12))
+                                .frame(width: 14, height: 14)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .font(.system(size: 12))
+                }
+            }
+        }
+        .padding(14)
+        .instrumentCard()
     }
 
     private var goalsPane: some View {
@@ -429,7 +693,7 @@ struct HabitsView: View {
                                     .foregroundStyle(Theme.faint)
                             }
                             if let stake = goal.stake {
-                                Text("\(stake.targetKcal) kcal · \(stakeMoney(stake.stakeCents))\(stake.lockLabel.map { " · \($0)" } ?? "")")
+                                Text("\(stakeMoney(stake.stakeCents)) · \(stake.proofLine)")
                                     .font(TypeScale.kicker)
                                     .foregroundStyle(Theme.amber)
                             }
@@ -702,6 +966,11 @@ struct HabitsView: View {
                     Text(activityMeta(activity))
                         .font(TypeScale.kicker)
                         .foregroundStyle(Theme.faint)
+                    if usage.isTracking(activity.id) {
+                        Text(usage.statusLabel(for: activity.id))
+                            .font(TypeScale.kicker)
+                            .foregroundStyle(usage.metTarget(activity.id) ? Theme.lime : Theme.amber)
+                    }
                     if !activity.subtasks.isEmpty {
                         ForEach(activity.subtasks.prefix(4)) { item in
                             Text("· \(item.title)")
@@ -827,6 +1096,11 @@ struct HabitsView: View {
                 Text(routineMeta(habit))
                     .font(TypeScale.kicker)
                     .foregroundStyle(Theme.faint)
+                if usage.isTracking(habit.id) {
+                    Text(usage.statusLabel(for: habit.id))
+                        .font(TypeScale.kicker)
+                        .foregroundStyle(usage.metTarget(habit.id) ? Theme.lime : Theme.amber)
+                }
                 if !habit.subtasks.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         ForEach(habit.subtasks.prefix(4)) { item in
@@ -865,6 +1139,9 @@ struct HabitsView: View {
         }
         if let duration = habit.durationMinutes { parts.append(formatDurationMinutes(duration)) }
         if habit.focusSettings != nil { parts.append("focus") }
+        if let verification = habit.verification, verification.locationOn || verification.appTimeOn {
+            parts.append(verification.label)
+        }
         if let location = habit.location, !location.isEmpty { parts.append(location) }
         parts.append(habit.type.rawValue)
         return parts.joined(separator: " · ")
@@ -880,8 +1157,10 @@ struct HabitsView: View {
         if let duration = activity.durationMinutes { parts.append(formatDurationMinutes(duration)) }
         if activity.focusSettings != nil { parts.append("focus") }
         if let stake = activity.stake {
-            parts.append("\(stake.targetKcal) kcal")
-            if let lock = stake.lockLabel { parts.append(lock) }
+            parts.append(stake.proofLine)
+        }
+        if let verification = activity.verification, verification.locationOn || verification.appTimeOn {
+            parts.append(verification.label)
         }
         if let location = activity.location, !location.isEmpty { parts.append(location) }
         return parts.joined(separator: " · ")

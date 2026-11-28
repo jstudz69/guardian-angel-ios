@@ -515,12 +515,7 @@ final class AppDataStore {
         guard let client, let userId else { return }
         var activity = activity
         let previous = data.activities.first { $0.id == activity.id }
-        activity.stake = StakeCommitment.resolved(
-            enabled: activity.stake != nil,
-            targetKcal: activity.stake?.targetKcal ?? previous?.stake?.targetKcal ?? StakeCommitment.defaultTargetKcal,
-            stakeCents: activity.stake?.stakeCents ?? previous?.stake?.stakeCents ?? StakeCommitment.defaultStakeCents,
-            existing: previous?.stake
-        )
+        activity.stake = StakeCommitment.preserved(incoming: activity.stake, existing: previous?.stake)
         if data.activities.contains(where: { $0.id == activity.id }) {
             data.activities = data.activities.map { $0.id == activity.id ? activity : $0 }
         } else {
@@ -548,6 +543,7 @@ final class AppDataStore {
             var priority: String
             var goal_id: String?
             var stake: StakeCommitment?
+            var verification: ItemVerification?
         }
         do {
             try await client.from("activities").upsert(
@@ -572,7 +568,8 @@ final class AppDataStore {
                 tags: activity.tags,
                 priority: activity.priority.rawValue,
                 goal_id: activity.goalId,
-                stake: activity.stake
+                stake: activity.stake,
+                verification: activity.verification
             )
             ).execute()
             await refreshStakes()
@@ -590,6 +587,7 @@ final class AppDataStore {
         }
         let snapshot = data
         data.activities.removeAll { $0.id == id }
+        AppUsageStore.shared.unbind(habitId: id)
         let stale = data.dayCompletions.filter {
             ($0.kind == "activity" && $0.refId == id) || $0.refId.hasPrefix("\(id):")
         }
@@ -639,12 +637,7 @@ final class AppDataStore {
         guard let client, let userId else { return }
         var goal = goal
         let previous = data.goals.first { $0.id == goal.id }
-        goal.stake = StakeCommitment.resolved(
-            enabled: goal.stake != nil,
-            targetKcal: goal.stake?.targetKcal ?? previous?.stake?.targetKcal ?? StakeCommitment.defaultTargetKcal,
-            stakeCents: goal.stake?.stakeCents ?? previous?.stake?.stakeCents ?? StakeCommitment.defaultStakeCents,
-            existing: previous?.stake
-        )
+        goal.stake = StakeCommitment.preserved(incoming: goal.stake, existing: previous?.stake)
         if data.goals.contains(where: { $0.id == goal.id }) {
             data.goals = data.goals.map { $0.id == goal.id ? goal : $0 }
         } else {
@@ -750,9 +743,13 @@ final class AppDataStore {
     func toggleActivityComplete(_ activity: ActivityItem) async {
         let existing = data.dayCompletions.filter { $0.kind == "activity" && $0.refId == activity.id }
         if existing.isEmpty {
-            await addCompletion(kind: "activity", refId: activity.id, date: activity.dueDate ?? dateKey())
+            let day = activity.dueDate ?? dateKey()
+            AppUsageStore.shared.noteManualCheck(habitId: activity.id, date: day)
+            await addCompletion(kind: "activity", refId: activity.id, date: day)
         } else {
             for completion in existing {
+                let place = StakeWatch.shared.note(kind: "activity", id: activity.id, on: completion.date, verify: true)?.placeHit == true
+                AppUsageStore.shared.noteManualClear(habitId: activity.id, date: completion.date, placeHit: place)
                 await removeCompletion(completion)
             }
         }
@@ -788,7 +785,12 @@ final class AppDataStore {
 
     func deleteHabit(id: String) async {
         guard let client, let userId else { return }
+        if data.habits.first(where: { $0.id == id })?.stake?.isLocked() == true {
+            lastError = "This habit is locked while its stake is active."
+            return
+        }
         data.habits.removeAll { $0.id == id }
+        AppUsageStore.shared.unbind(habitId: id)
         let stale = data.dayCompletions.filter {
             ($0.kind == "routine" && $0.refId == id) || $0.refId.hasPrefix("\(id):")
         }
@@ -803,6 +805,9 @@ final class AppDataStore {
 
     func upsertHabit(_ habit: Habit) async {
         guard let client, let userId else { return }
+        var habit = habit
+        let previous = data.habits.first { $0.id == habit.id }
+        habit.stake = StakeCommitment.preserved(incoming: habit.stake, existing: previous?.stake)
         if data.habits.contains(where: { $0.id == habit.id }) {
             data.habits = data.habits.map { $0.id == habit.id ? habit : $0 }
         } else {
@@ -829,31 +834,41 @@ final class AppDataStore {
             var tags: [String]
             var priority: String
             var goal_id: String?
+            var stake: StakeCommitment?
+            var verification: ItemVerification?
         }
-        try? await client.from("habits").upsert(
-            Write(
-                user_id: userId,
-                id: habit.id,
-                name: habit.name,
-                type: habit.type.rawValue,
-                note: habit.note,
-                repeat: habit.repeat.rawValue,
-                repeat_weekday: habit.repeatWeekday,
-                repeat_weekdays: habit.repeatWeekdays,
-                time: habit.time,
-                duration_minutes: habit.durationMinutes,
-                period: habit.period,
-                location: habit.location,
-                created_at: habit.createdAt,
-                target_minutes_per_day: habit.targetMinutesPerDay,
-                times_per_day: habit.timesPerDay,
-                reminder: habit.reminder,
-                subtasks: habit.subtasks,
-                tags: habit.tags,
-                priority: habit.priority.rawValue,
-                goal_id: habit.goalId
-            )
-        ).execute()
+        do {
+            try await client.from("habits").upsert(
+                Write(
+                    user_id: userId,
+                    id: habit.id,
+                    name: habit.name,
+                    type: habit.type.rawValue,
+                    note: habit.note,
+                    repeat: habit.repeat.rawValue,
+                    repeat_weekday: habit.repeatWeekday,
+                    repeat_weekdays: habit.repeatWeekdays,
+                    time: habit.time,
+                    duration_minutes: habit.durationMinutes,
+                    period: habit.period,
+                    location: habit.location,
+                    created_at: habit.createdAt,
+                    target_minutes_per_day: habit.targetMinutesPerDay,
+                    times_per_day: habit.timesPerDay,
+                    reminder: habit.reminder,
+                    subtasks: habit.subtasks,
+                    tags: habit.tags,
+                    priority: habit.priority.rawValue,
+                    goal_id: habit.goalId,
+                    stake: habit.stake,
+                    verification: habit.verification
+                )
+            ).execute()
+            await refreshStakes()
+        } catch {
+            lastError = error.localizedDescription
+            await refresh()
+        }
     }
 
     func logHabitByName(_ name: String, date: String = dateKey()) async throws {
@@ -906,10 +921,32 @@ final class AppDataStore {
             return
         }
         if let existing = data.dayCompletions.first(where: { $0.kind == item.kind && $0.refId == item.id && $0.date == date }) {
+            if item.kind == "routine" || item.kind == "activity" {
+                let place = StakeWatch.shared.note(kind: item.kind, id: item.id, on: date, verify: true)?.placeHit == true
+                AppUsageStore.shared.noteManualClear(habitId: item.id, date: date, placeHit: place)
+            }
             await removeCompletion(existing)
             return
         }
+        if item.kind == "routine" || item.kind == "activity" {
+            AppUsageStore.shared.noteManualCheck(habitId: item.id, date: date)
+        }
         await addCompletion(kind: item.kind, refId: item.id, date: date)
+    }
+
+    func completeFromProof(kind: String, id: String, date: String) async {
+        guard client != nil, userId != nil else { return }
+        guard kind == "routine" || kind == "activity" else { return }
+        let done = data.dayCompletions.contains { $0.kind == kind && $0.refId == id && $0.date == date }
+        guard !done else { return }
+        await addCompletion(kind: kind, refId: id, date: date)
+    }
+
+    func completeProofs(_ hits: [VerificationHit]) async {
+        for hit in hits {
+            guard !AppUsageLedger.isCleared(habitId: hit.id, day: hit.day) else { continue }
+            await completeFromProof(kind: hit.kind, id: hit.id, date: hit.day)
+        }
     }
 
     private func toggleFocusSprint(_ item: DayItem, date: String) async {
@@ -1252,8 +1289,10 @@ private struct HabitRow: Decodable {
     var tags: [String]?
     var priority: String?
     var goalId: String?
+    var stake: StakeCommitment?
+    var verification: ItemVerification?
     enum CodingKeys: String, CodingKey {
-        case id, name, type, note, time, period, location, reminder, subtasks, tags, priority
+        case id, name, type, note, time, period, location, reminder, subtasks, tags, priority, stake, verification
         case `repeat`
         case repeatWeekday = "repeat_weekday"
         case repeatWeekdays = "repeat_weekdays"
@@ -1283,7 +1322,9 @@ private struct HabitRow: Decodable {
             subtasks: subtasks ?? [],
             tags: tags ?? [],
             priority: TaskPriority(rawValue: priority ?? "medium") ?? .medium,
-            goalId: goalId
+            goalId: goalId,
+            stake: stake,
+            verification: verification
         )
     }
 }
@@ -1309,8 +1350,9 @@ private struct ActivityRow: Decodable {
         var priority: String?
         var goalId: String?
         var stake: StakeCommitment?
+        var verification: ItemVerification?
     enum CodingKeys: String, CodingKey {
-        case id, title, note, time, period, location, bucket, reminder, subtasks, tags, priority, stake
+        case id, title, note, time, period, location, bucket, reminder, subtasks, tags, priority, stake, verification
         case dueDate = "due_date"
         case `repeat`
         case repeatWeekday = "repeat_weekday"
@@ -1341,7 +1383,8 @@ private struct ActivityRow: Decodable {
             tags: tags ?? [],
             priority: TaskPriority(rawValue: priority ?? "medium") ?? .medium,
             goalId: goalId,
-            stake: stake
+            stake: stake,
+            verification: verification
         )
     }
 }

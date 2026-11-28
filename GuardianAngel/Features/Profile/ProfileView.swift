@@ -2,6 +2,8 @@ import SwiftUI
 import UIKit
 
 struct ProfileView: View {
+    var onBack: (() -> Void)? = nil
+
     @Environment(SessionStore.self) private var session
     @Environment(AppDataStore.self) private var store
     @Environment(CalendarStore.self) private var calendar
@@ -15,28 +17,45 @@ struct ProfileView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            NightHeader(tab: .profile)
+            NightHeader(tab: .profile, onBack: onBack)
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        NightKicker(text: "System navigation")
+                        Spacer()
+                        HStack(spacing: 6) {
+                            Circle().fill(Theme.lime).frame(width: 6, height: 6)
+                            Text(session.isSignedIn ? "Signed in" : "Offline")
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .textCase(.uppercase)
+                                .foregroundStyle(Theme.lime)
+                        }
+                    }
+                    .padding(.horizontal, 2)
+
+                    HStack(spacing: 12) {
                         Text(String(session.displayName.prefix(1)).uppercased())
-                            .font(.system(size: 22, weight: .medium, design: .monospaced))
+                            .font(.system(size: 20, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Theme.bg)
                             .frame(width: 52, height: 52)
-                            .background(Circle().fill(Theme.fill))
-                            .foregroundStyle(Theme.text)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Theme.lime))
                         VStack(alignment: .leading, spacing: 4) {
                             if editing {
                                 NightField(title: "Name", text: $name)
                             } else {
                                 Text(session.displayName)
-                                    .font(TypeScale.title)
+                                    .font(.system(size: 20, weight: .semibold))
                                     .foregroundStyle(Theme.text)
                             }
                             Text(session.email)
-                                .font(TypeScale.body)
+                                .font(.system(size: 13))
                                 .foregroundStyle(Theme.muted)
+                            StatusBadge(text: "Active pilot", color: Theme.lime)
                         }
+                        Spacer()
                     }
+                    .padding(14)
+                    .instrumentCard()
 
                     HStack {
                         NightButton(label: editing ? "Save" : "Edit details", variant: editing ? .solid : .ghost) {
@@ -49,9 +68,6 @@ struct ProfileView: View {
                                 editing = true
                             }
                         }
-                        NightButton(label: "Sign out", variant: .ghost) {
-                            Task { await session.signOut() }
-                        }
                     }
 
                     HStack {
@@ -59,9 +75,11 @@ struct ProfileView: View {
                         stat("Habits", store.data.habits.count)
                         stat("Goals", store.data.goals.count)
                     }
+                    .padding(12)
+                    .instrumentCard()
 
                     VStack(alignment: .leading, spacing: 12) {
-                        NightKicker(text: "Connections", color: Theme.lime)
+                        NightKicker(text: "External telemetry feeds", color: Theme.lime)
                         connection(
                             title: "Google Calendar",
                             detail: calendar.isConnected
@@ -187,9 +205,32 @@ struct ProfileView: View {
                             Text(error).font(.system(size: 13)).foregroundStyle(Theme.coral)
                         }
                     }
+                    .padding(14)
+                    .instrumentCard()
+
+                    Button {
+                        Task { await session.signOut() }
+                    } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Sign out")
+                                .font(.system(size: 16, weight: .semibold))
+                            Text("Ends the session on this device.")
+                                .font(.system(size: 12))
+                                .foregroundStyle(Theme.coral.opacity(0.8))
+                        }
+                        .foregroundStyle(Theme.coral)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(14)
+                        .background(Theme.coral.opacity(0.12))
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8).stroke(Theme.coral.opacity(0.45), lineWidth: 1)
+                        }
+                    }
+                    .buttonStyle(.plain)
                 }
-                .padding(20)
-                .padding(.bottom, 40)
+                .padding(16)
+                .padding(.bottom, 108)
             }
         }
         .background(Theme.bg)

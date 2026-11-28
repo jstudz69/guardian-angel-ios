@@ -52,15 +52,137 @@ struct NightChip: View {
     var body: some View {
         Button(action: action) {
             Text(label)
-                .font(TypeScale.kicker)
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 .tracking(0.8)
                 .textCase(.uppercase)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
-                .foregroundStyle(on ? Theme.bg : Theme.muted)
-                .background(on ? Theme.lime : Theme.fill)
+                .foregroundStyle(on ? Theme.lime : Theme.muted)
+                .background(on ? Theme.lime.opacity(0.12) : Theme.text.opacity(0.05))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 4)
+                        .stroke(on ? Theme.lime : Theme.text.opacity(0.12), lineWidth: 1)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 4))
         }
         .buttonStyle(.plain)
+    }
+}
+
+struct ProtocolSection<Content: View>: View {
+    var title: String
+    var trailing: String = ""
+    var trailingColor: Color = Theme.muted
+    var startsOpen: Bool = true
+    @ViewBuilder var content: () -> Content
+
+    @State private var open: Bool
+
+    init(title: String, trailing: String = "", trailingColor: Color = Theme.muted, startsOpen: Bool = true, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title
+        self.trailing = trailing
+        self.trailingColor = trailingColor
+        self.startsOpen = startsOpen
+        self.content = content
+        _open = State(initialValue: startsOpen)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) { open.toggle() }
+            } label: {
+                HStack(alignment: .center, spacing: 8) {
+                    Text(title)
+                        .font(TypeScale.kicker)
+                        .tracking(1.6)
+                        .textCase(.uppercase)
+                        .foregroundStyle(Theme.muted)
+                    Spacer(minLength: 8)
+                    if !trailing.isEmpty {
+                        Text(trailing)
+                            .font(TypeScale.kicker)
+                            .tracking(1.2)
+                            .textCase(.uppercase)
+                            .foregroundStyle(trailingColor)
+                    }
+                    Image(systemName: open ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.muted)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            if open {
+                content()
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .instrumentCard()
+    }
+}
+
+struct InstrumentToggle: View {
+    var title: String
+    var detail: String
+    var systemImage: String
+    var tint: Color = Theme.lime
+    @Binding var isOn: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 32, height: 32)
+                .background(Theme.fill)
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundStyle(Theme.text)
+                Text(detail)
+                    .font(TypeScale.bodySm)
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 8)
+            Toggle("", isOn: $isOn)
+                .labelsHidden()
+                .tint(Theme.lime)
+        }
+        .padding(12)
+        .background(Theme.bg.opacity(0.45))
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+extension View {
+    func instrumentCard() -> some View {
+        background(Theme.bgRaised)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8)
+                    .stroke(Theme.hairline, lineWidth: 1)
+            }
+    }
+}
+
+struct StatusBadge: View {
+    var text: String
+    var color: Color
+
+    var body: some View {
+        Text(text)
+            .font(.system(size: 9, weight: .semibold, design: .monospaced))
+            .tracking(0.6)
+            .textCase(.uppercase)
+            .foregroundStyle(color)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 2)
+            .background(color.opacity(0.16))
+            .clipShape(RoundedRectangle(cornerRadius: 3))
     }
 }
 
@@ -104,7 +226,9 @@ struct NightSegments: View {
 
     private func barColor(_ index: Int) -> Color {
         if overflow, index == total - 1 { return Theme.coral }
-        return index < filled ? Theme.lime : Theme.fillTrack
+        if index < filled - 1 { return Theme.lime }
+        if index == filled - 1, filled > 0 { return Theme.amber }
+        return Theme.text.opacity(0.08)
     }
 }
 
@@ -124,9 +248,10 @@ struct NightAction: View {
                 .padding(.vertical, 14)
                 .background(solid ? Theme.lime : Color.clear)
                 .foregroundStyle(solid ? Theme.bg : Theme.text.opacity(0.85))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
                 .overlay {
                     if !solid {
-                        Rectangle().stroke(Theme.hairlineStrong, lineWidth: 1)
+                        RoundedRectangle(cornerRadius: 6).stroke(Theme.hairlineStrong, lineWidth: 1)
                     }
                 }
         }
@@ -386,20 +511,22 @@ struct NightChipRow<T: Hashable>: View {
 
 struct NightWeekdays: View {
     @Binding var selected: Set<Int>
-    private let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    private let names = ["S", "M", "T", "W", "T", "F", "S"]
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             ForEach(0 ..< 7, id: \.self) { day in
+                let on = selected.contains(day)
                 Button {
-                    if selected.contains(day) { selected.remove(day) } else { selected.insert(day) }
+                    if on { selected.remove(day) } else { selected.insert(day) }
                 } label: {
                     Text(names[day])
-                        .font(TypeScale.kicker)
-                        .foregroundStyle(selected.contains(day) ? Theme.bg : Theme.muted)
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundStyle(on ? Theme.bg : Theme.muted)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                        .background(selected.contains(day) ? Theme.lime : Theme.fill)
+                        .frame(height: 48)
+                        .background(on ? Theme.lime : Theme.fill)
+                        .clipShape(RoundedRectangle(cornerRadius: 4))
                 }
                 .buttonStyle(.plain)
             }

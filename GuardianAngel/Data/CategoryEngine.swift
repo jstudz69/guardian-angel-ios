@@ -335,12 +335,17 @@ enum CategoryEngine {
         return nil
     }
 
-    private static func daysBetween(_ a: String, _ b: String) -> Int? {
+    private static let dayFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
-        guard let start = formatter.date(from: String(a.prefix(10))),
-              let end = formatter.date(from: String(b.prefix(10)))
+        return formatter
+    }()
+
+    private static func daysBetween(_ a: String, _ b: String) -> Int? {
+        guard let start = dayFormatter.date(from: String(a.prefix(10))),
+              let end = dayFormatter.date(from: String(b.prefix(10)))
         else { return nil }
         return Calendar.current.dateComponents([.day], from: start, to: end).day
     }

@@ -21,20 +21,33 @@ struct MainTabView: View {
         }
         .background(Theme.bg.ignoresSafeArea())
         .overlay(alignment: .bottomTrailing) {
-            if tab != .profile {
-                AskGuardianButton { showAssist = true }
-                    .padding(.trailing, 20)
-                    .padding(.bottom, sizeClass == .regular ? 28 : 88)
-            }
+            AskGuardianButton { showAssist = true }
+                .padding(.trailing, 16)
+                .padding(.bottom, sizeClass == .regular ? 28 : 92)
         }
         .sheet(isPresented: $showAssist) {
             AssistView()
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
+        .onAppear(perform: applyWidgetLink)
         .onReceive(NotificationCenter.default.publisher(for: .openHabitsTab)) { _ in
             tab = .habits
         }
+        .onReceive(NotificationCenter.default.publisher(for: .openAppTab)) { note in
+            if let next = note.object as? AppTab {
+                tab = next
+                WidgetLink.pendingTab = nil
+            } else {
+                applyWidgetLink()
+            }
+        }
+    }
+
+    private func applyWidgetLink() {
+        guard let next = WidgetLink.pendingTab else { return }
+        tab = next
+        WidgetLink.pendingTab = nil
     }
 
     @ViewBuilder
@@ -46,7 +59,7 @@ struct MainTabView: View {
         case .food: FoodView(onOpenProfile: { tab = .profile })
         case .health: HealthView(onOpenProfile: { tab = .profile })
         case .journal: JournalView(onOpenProfile: { tab = .profile })
-        case .profile: ProfileView()
+        case .profile: ProfileView(onBack: { tab = .home })
         }
     }
 }

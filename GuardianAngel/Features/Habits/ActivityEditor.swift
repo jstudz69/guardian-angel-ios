@@ -37,9 +37,9 @@ struct ActivityEditor: View {
     @State private var breakAfterSprints: String
     @State private var breakMinutes: String
     @State private var confirmDelete = false
-    @State private var stakeOn: Bool
-    @State private var stakeTarget: String
-    @State private var stakeDollars: String
+    @State private var stake: StakeDraft
+    @State private var usageDraft: ForegroundUsageDraft
+    @State private var verification: VerificationDraft
 
     private static let reminders = ["on time", "5 min before", "15 min before", "30 min before", "1 hour before", "none"]
 
@@ -80,9 +80,9 @@ struct ActivityEditor: View {
         _tags = State(initialValue: item?.tags ?? [])
         _goalId = State(initialValue: item?.goalId)
         _optimizeFocus = State(initialValue: focus != nil)
-        _stakeOn = State(initialValue: item?.stake != nil)
-        _stakeTarget = State(initialValue: String(item?.stake?.targetKcal ?? StakeCommitment.defaultTargetKcal))
-        _stakeDollars = State(initialValue: String((item?.stake?.stakeCents ?? StakeCommitment.defaultStakeCents) / 100))
+        _stake = State(initialValue: StakeDraft.from(item?.stake, around: item?.time))
+        _usageDraft = State(initialValue: AppUsageStore.draft(id: item?.id, proof: item?.verification, fallbackMinutes: item?.durationMinutes))
+        _verification = State(initialValue: VerificationDraft.from(item?.verification, around: item?.time, address: item?.location, duration: item?.durationMinutes))
         _scheduleBreak = State(initialValue: focus?.breakEverySprints != nil)
         _breakAfterSprints = State(initialValue: focus?.breakEverySprints.map(String.init) ?? "4")
         _breakMinutes = State(initialValue: focus?.breakMinutes.map(String.init) ?? "15")
@@ -97,14 +97,14 @@ struct ActivityEditor: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    NightKicker(text: "Activities", color: Theme.lime)
-                    Text(existing == nil ? "Add New Activity" : (title.isEmpty ? "Activity" : title))
+                    NightKicker(text: "New routine // habit protocol", color: Theme.lime)
+                    Text(existing == nil ? "Create Activity" : (title.isEmpty ? "Activity" : title))
                         .font(.system(size: 18, weight: .medium))
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
                 }
                 Spacer()
-                Button("CANCEL") { dismiss() }
+                Button("CLOSE") { dismiss() }
                     .font(TypeScale.kicker)
                     .foregroundStyle(Theme.muted)
                     .padding(.trailing, 8)
@@ -121,26 +121,28 @@ struct ActivityEditor: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    NightField(title: "Enter activity", text: $title)
-                    TextField("Enter note", text: $note, axis: .vertical)
-                        .lineLimit(3 ... 6)
-                        .padding(14)
-                        .background(Theme.fill)
-                        .foregroundStyle(Theme.text)
-                        .tint(Theme.lime)
-
-                    fieldLabel("Bucket")
-                    wrapChips([("someday", "Someday"), ("scheduled", "Scheduled")], selected: bucket) { bucket = $0 }
-
-                    fieldLabel("Repeat")
-                    wrapChips(RepeatPattern.allCases.map { ($0, repeatChipLabel($0)) }, selected: pattern) { pattern = $0 }
-                    if pattern == .custom {
-                        NightWeekdays(selected: $weekdays)
+                    ProtocolSection(title: "01  //  Protocol definition", trailing: "Req-01", trailingColor: Theme.lime) {
+                        Text("Activity title")
+                            .font(TypeScale.labelMd)
+                            .tracking(1.3)
+                            .textCase(.uppercase)
+                            .foregroundStyle(Theme.muted)
+                        TextField("Deep Work / System Architecture", text: $title)
+                            .font(TypeScale.headlineSm)
+                            .padding(12)
+                            .background(Color(red: 13 / 255, green: 15 / 255, blue: 12 / 255))
+                            .foregroundStyle(Theme.text)
+                            .tint(Theme.lime)
+                            .clipShape(RoundedRectangle(cornerRadius: 8))
+                        TextField("Note", text: $note, axis: .vertical)
+                            .lineLimit(2 ... 4)
+                            .font(TypeScale.body)
+                            .padding(12)
+                            .background(Theme.fill)
+                            .foregroundStyle(Theme.text)
+                            .tint(Theme.lime)
                     }
-
-                    fieldLabel("Due date")
-                    NightDateField(title: "Due date", date: $dueDateValue, enabled: $hasDueDate)
-
+                    ProtocolSection(title: "02  //  Temporal windows", trailing: "Chrono-lock", trailingColor: Theme.amber) {
                     fieldLabel("Time")
                     wrapChips(DayPeriod.allCases.map { ($0, $0.label) }, selected: usesSpecificTime ? nil : period) { next in
                         period = next
@@ -187,8 +189,35 @@ struct ActivityEditor: View {
                         .background(Theme.fill)
                     }
                     .buttonStyle(.plain)
+                    }
+                    ProtocolSection(title: "03  //  Cycle cadence", trailing: pattern.rawValue) {
+                    fieldLabel("Bucket")
+                    wrapChips([("someday", "Someday"), ("scheduled", "Scheduled")], selected: bucket) { bucket = $0 }
+                    fieldLabel("Repeat")
+                    wrapChips(RepeatPattern.allCases.map { ($0, repeatChipLabel($0)) }, selected: pattern) { pattern = $0 }
+                    if pattern == .custom || pattern == .weekly {
+                        NightWeekdays(selected: $weekdays)
+                    }
+                    fieldLabel("Due date")
+                    NightDateField(title: "Due date", date: $dueDateValue, enabled: $hasDueDate)
                     AddressField(title: "Location (optional)", text: $location)
-
+                    }
+                    ProtocolSection(
+                        title: "Verification // Conditions",
+                        trailing: verificationLabel,
+                        trailingColor: verificationLabel == "Off" ? Theme.muted : Theme.lime
+                    ) {
+                        VerificationSection(
+                            draft: $verification,
+                            usage: $usageDraft,
+                            itemId: existing?.id,
+                            kind: "activity"
+                        )
+                    }
+                    ProtocolSection(title: "Stake  //  Escrow", trailing: stake.enabled ? stakeMoney(stake.cents) : "Off", trailingColor: stake.enabled ? Theme.coral : Theme.muted) {
+                    stakeSection
+                    }
+                    ProtocolSection(title: "04  //  Payload", trailing: "Optional", startsOpen: false) {
                     NightChip(label: "Optimize for focus", on: optimizeFocus) {
                         optimizeFocus.toggle()
                         if !optimizeFocus { scheduleBreak = false }
@@ -294,9 +323,9 @@ struct ActivityEditor: View {
                         .padding(12)
                         .background(Theme.fill)
                     }
+                    }
 
-                    stakeSection
-                    NightAction(label: existing == nil ? "Create activity" : "Save activity", enabled: canSave, action: save)
+                    NightAction(label: existing == nil ? "Save activity protocol" : "Save activity protocol", enabled: canSave, action: save)
                     if existing != nil {
                         if existing?.stake?.isLocked() == true {
                             Text(existing?.stake?.lockLabel ?? "Locked")
@@ -374,16 +403,38 @@ struct ActivityEditor: View {
         )
     }
 
+    private var verificationLabel: String {
+        var parts: [String] = []
+        if verification.locationOn { parts.append("Place") }
+        if usageDraft.enabled { parts.append("\(usageDraft.minutes) min") }
+        return parts.isEmpty ? "Off" : parts.joined(separator: " · ")
+    }
+
+    private var stakeDueToday: Bool {
+        guard let existingStake = existing?.stake else { return true }
+        let weekdayList = pattern == .custom ? weekdays.sorted() : []
+        return stakeIsDue(
+            on: dateKey(),
+            startsOn: existingStake.startsOn,
+            pattern: pattern,
+            weekdayTarget: pattern == .weekly ? existing?.repeatWeekday : nil,
+            weekdays: weekdayList,
+            dueDate: hasDueDate ? dateKey(dueDateValue) : existing?.dueDate
+        )
+    }
+
     private var stakeSection: some View {
         StakeEditorSection(
             noun: "activity",
-            enabled: $stakeOn,
-            targetKcal: $stakeTarget,
-            stakeDollars: $stakeDollars,
+            kind: "activity",
+            refId: existing?.id,
+            draft: $stake,
             existing: existing?.stake,
             missedCents: existing.map { store.missedStakeCents(kind: "activity", refId: $0.id) } ?? 0,
             unpaidCents: store.unpaidStakeCents,
-            dueChargeCents: store.dueStakeChargeCents
+            dueChargeCents: store.dueStakeChargeCents,
+            respectsSchedule: true,
+            dueToday: stakeDueToday
         )
     }
 
@@ -430,6 +481,18 @@ struct ActivityEditor: View {
 
     private func save() {
         guard canSave else { return }
+        Task { await commit() }
+    }
+
+    private func commit() async {
+        guard canSave else { return }
+        var draft = stake
+        await draft.resolvePlace()
+        let activityId = existing?.id ?? newId()
+        var proofDraft = verification
+        await proofDraft.resolvePlace()
+        let countedMinutes = AppUsageStore.shared.apply(draft: usageDraft, habitId: activityId)
+        let proof = proofDraft.saved(appOn: usageDraft.enabled && countedMinutes != nil, appMinutes: countedMinutes ?? usageDraft.minutes)
         let trimmedTime = usesSpecificTime ? clockText : ""
         let specific = usesSpecificTime
         let due = hasDueDate ? dateKey(dueDateValue) : ""
@@ -447,8 +510,10 @@ struct ActivityEditor: View {
             if pattern != .none || !due.isEmpty { return "scheduled" }
             return bucket
         }()
+        let typedLocation = location.trimmingCharacters(in: .whitespacesAndNewlines)
+        let storedLocation = typedLocation.isEmpty ? proof?.address : typedLocation
         let activity = ActivityItem(
-            id: existing?.id ?? newId(),
+            id: activityId,
             title: title.trimmingCharacters(in: .whitespacesAndNewlines),
             note: FocusSettings.embed(settings, into: note),
             dueDate: due.isEmpty ? nil : String(due.prefix(10)),
@@ -462,9 +527,7 @@ struct ActivityEditor: View {
                 ? durationMinutes
                 : (optimizeFocus ? FocusEngine.defaultWindowMinutes : nil),
             period: specific ? periodFromFields(time: trimmedTime, period: nil).rawValue : period.rawValue,
-            location: location.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? nil
-                : location.trimmingCharacters(in: .whitespacesAndNewlines),
+            location: storedLocation,
             bucket: resolvedBucket,
             createdAt: existing?.createdAt ?? ISO8601DateFormatter().string(from: Date()),
             timesPerDay: existing?.timesPerDay,
@@ -473,12 +536,8 @@ struct ActivityEditor: View {
             tags: tags,
             priority: priority,
             goalId: goalId,
-            stake: StakeCommitment.resolved(
-                enabled: stakeOn,
-                targetKcal: Int(stakeTarget) ?? StakeCommitment.defaultTargetKcal,
-                stakeCents: Int((Double(stakeDollars) ?? 0) * 100),
-                existing: existing?.stake
-            )
+            stake: StakeCommitment.resolved(draft: draft, existing: existing?.stake),
+            verification: proof
         )
         onSave(activity)
         dismiss()

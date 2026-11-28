@@ -25,9 +25,7 @@ struct GoalEditor: View {
     @State private var subgoals: [Subgoal]
     @State private var subgoalDraft = ""
     @State private var confirmDelete = false
-    @State private var stakeOn: Bool
-    @State private var stakeTarget: String
-    @State private var stakeDollars: String
+    @State private var stake: StakeDraft
 
     static let colors = ["#C5D9A4", "#E8D5A3", "#D4C4A8", "#B8C9A0", "#E5C9A8", "#A8C5B0"]
 
@@ -52,9 +50,7 @@ struct GoalEditor: View {
         _risks = State(initialValue: goal?.reflection?.risks ?? "")
         _obstacles = State(initialValue: goal?.reflection?.obstacles ?? "")
         _subgoals = State(initialValue: goal?.subgoals ?? [])
-        _stakeOn = State(initialValue: goal?.stake != nil)
-        _stakeTarget = State(initialValue: String(goal?.stake?.targetKcal ?? StakeCommitment.defaultTargetKcal))
-        _stakeDollars = State(initialValue: String((goal?.stake?.stakeCents ?? StakeCommitment.defaultStakeCents) / 100))
+        _stake = State(initialValue: StakeDraft.from(goal?.stake))
     }
 
     private var canSave: Bool {
@@ -65,14 +61,15 @@ struct GoalEditor: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    NightKicker(text: "Goals", color: Theme.lime)
-                    Text(existing == nil ? "Add New Goal" : (title.isEmpty ? "Goal" : title))
+                    NightKicker(text: "Accountability // escrow protocol", color: Theme.lime)
+                    Text(existing == nil ? "Commitment & Stakes" : (title.isEmpty ? "Commitment" : title))
                         .font(.system(size: 18, weight: .medium))
                         .foregroundStyle(Theme.text)
                         .lineLimit(1)
                 }
                 Spacer()
                 Button("CANCEL") { dismiss() }
+                    .textCase(.uppercase)
                     .font(TypeScale.kicker)
                     .foregroundStyle(Theme.muted)
                     .padding(.trailing, 8)
@@ -135,7 +132,20 @@ struct GoalEditor: View {
                     NightField(title: "Unit (pages, kg, $)", text: $unit)
                     NightField(title: "Project (optional)", text: $project)
 
-                    section("Subgoals")
+                    ProtocolSection(title: "Stake  //  Escrow", trailing: stake.enabled ? stakeMoney(stake.cents) : "Off", trailingColor: Theme.coral) {
+                        StakeEditorSection(
+                            noun: "goal",
+                            kind: "goal",
+                            refId: existing?.id,
+                            draft: $stake,
+                            existing: existing?.stake,
+                            missedCents: existing.map { store.missedStakeCents(kind: "goal", refId: $0.id) } ?? 0,
+                            unpaidCents: store.unpaidStakeCents,
+                            dueChargeCents: store.dueStakeChargeCents
+                        )
+                    }
+
+                    ProtocolSection(title: "Subgoals") {
                     ForEach($subgoals) { $subgoal in
                         HStack(spacing: 10) {
                             Button {
@@ -175,24 +185,18 @@ struct GoalEditor: View {
                             .disabled(subgoalDraft.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
 
-                    section("Dig Deeper")
+                    }
+
+                    ProtocolSection(title: "Dig deeper", startsOpen: false) {
                     deeperField("Why is this goal so important or significant to you?", text: $importance)
                     deeperField("What would you gain by achieving this goal?", text: $gains)
                     deeperField("What’s the price you are willing to pay to achieve this goal?", text: $price)
                     deeperField("What risks would you take while pursuing this goal?", text: $risks)
                     deeperField("What are possible obstacles?", text: $obstacles)
 
-                    StakeEditorSection(
-                        noun: "goal",
-                        enabled: $stakeOn,
-                        targetKcal: $stakeTarget,
-                        stakeDollars: $stakeDollars,
-                        existing: existing?.stake,
-                        missedCents: existing.map { store.missedStakeCents(kind: "goal", refId: $0.id) } ?? 0,
-                        unpaidCents: store.unpaidStakeCents,
-                        dueChargeCents: store.dueStakeChargeCents
-                    )
-                    NightAction(label: existing == nil ? "Create goal" : "Save goal", enabled: canSave, action: save)
+                    }
+
+                    NightAction(label: existing == nil ? "Lock escrow commitment" : "Save commitment", enabled: canSave, action: save)
                     if existing != nil {
                         if existing?.stake?.isLocked() == true {
                             Text(existing?.stake?.lockLabel ?? "Locked")
@@ -262,6 +266,13 @@ struct GoalEditor: View {
 
     private func save() {
         guard canSave else { return }
+        Task { await commit() }
+    }
+
+    private func commit() async {
+        guard canSave else { return }
+        var draft = stake
+        await draft.resolvePlace()
         let start = Double(currentValue.trimmingCharacters(in: .whitespaces)) ?? 0
         let target = Double(targetValue.trimmingCharacters(in: .whitespaces))
         let reflection = GoalReflection(
@@ -297,12 +308,7 @@ struct GoalEditor: View {
                 : ISO8601DateFormatter().string(from: Date()),
             imageColor: imageColor,
             subgoals: subgoals.filter { !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty },
-            stake: StakeCommitment.resolved(
-                enabled: stakeOn,
-                targetKcal: Int(stakeTarget) ?? StakeCommitment.defaultTargetKcal,
-                stakeCents: Int((Double(stakeDollars) ?? 0) * 100),
-                existing: existing?.stake
-            )
+            stake: StakeCommitment.resolved(draft: draft, existing: existing?.stake)
         )
         onSave(goal)
         dismiss()

@@ -12,6 +12,7 @@
 		092DCAA346952B355C896E66 /* AppDataStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66CD3FCDAE387AB767EDB649 /* AppDataStore.swift */; };
 		0D2F93115C96D8E67B6B4B7F /* AppConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = C661AE89A6802A98F2AAFBB8 /* AppConfig.swift */; };
 		149BAE7E180C2AA8671691FE /* FoodView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 652DEF1EF18445C8502EDF7F /* FoodView.swift */; };
+		C8E4A17B2F90D6514A3E8B21 /* FoodTiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8E4A17B2F90D6514A3E8B22 /* FoodTiles.swift */; };
 		1DDD62F26F2FAA4BCA4D751A /* PlaidStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8424493BC9990135C33B66FE /* PlaidStore.swift */; };
 		1E7F7754BBDD1ED00EE21D07 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11C7E351EE6EF73F244576C /* Models.swift */; };
 		A4C91E2B7D3E48F1A0B25C84 /* CategoryEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7D12F3A8E4C59A2B1C36D95 /* CategoryEngine.swift */; };
@@ -51,6 +52,30 @@
 		EF57064D71E0745EEE96A3A3 /* AppTab.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1C33F5C5590DE2AFAEBF99D /* AppTab.swift */; };
 		F2B5B8509217A132B558C863 /* HealthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58E2E84E5315CE96CC049072 /* HealthView.swift */; };
 		C8E03F4B9A5D60B3C2D47E06 /* HealthMetricDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9F14A5C0B6E71C4D3E58F17 /* HealthMetricDetailView.swift */; };
+		A11A6E010000000000000002 /* AppUsageLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E010000000000000001 /* AppUsageLedger.swift */; };
+		A11A6E010000000000000004 /* AppUsageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E010000000000000003 /* AppUsageStore.swift */; };
+		A11A6E010000000000000006 /* ForegroundUsageSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E010000000000000005 /* ForegroundUsageSection.swift */; };
+		A11A6E070000000000000002 /* VerificationSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E070000000000000001 /* VerificationSection.swift */; };
+		A11A6E020000000000000005 /* UsageMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E020000000000000001 /* UsageMonitor.swift */; };
+		A11A6E020000000000000006 /* AppUsageLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E010000000000000001 /* AppUsageLedger.swift */; };
+		A11A6E02000000000000000F /* UsageMonitor.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A11A6E020000000000000004 /* UsageMonitor.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A11A6E030000000000000003 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E030000000000000001 /* WidgetSnapshot.swift */; };
+		A11A6E030000000000000004 /* WidgetBoard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E030000000000000002 /* WidgetBoard.swift */; };
+		A11A6E040000000000000005 /* TrellisWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E040000000000000001 /* TrellisWidget.swift */; };
+		A11A6E040000000000000006 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E030000000000000001 /* WidgetSnapshot.swift */; };
+		A11A6E040000000000000007 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A07704C80DBCFB4DF54048AA /* Theme.swift */; };
+		A11A6E04000000000000000F /* TrellisWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A11A6E040000000000000004 /* TrellisWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A11A6E050000000000000020 /* WatchFaceRelay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E050000000000000001 /* WatchFaceRelay.swift */; };
+		A11A6E050000000000000021 /* GuardianWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E050000000000000002 /* GuardianWatchApp.swift */; };
+		A11A6E050000000000000022 /* WatchFaceScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E050000000000000003 /* WatchFaceScreen.swift */; };
+		A11A6E050000000000000023 /* WatchSessionBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E050000000000000004 /* WatchSessionBridge.swift */; };
+		A11A6E050000000000000024 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E030000000000000001 /* WidgetSnapshot.swift */; };
+		A11A6E050000000000000025 /* FaceDials.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E060000000000000002 /* FaceDials.swift */; };
+		A11A6E05000000000000000F /* GuardianWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A11A6E050000000000000006 /* GuardianWatch.app */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A11A6E060000000000000021 /* FaceWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E060000000000000001 /* FaceWidgets.swift */; };
+		A11A6E060000000000000022 /* FaceDials.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E060000000000000002 /* FaceDials.swift */; };
+		A11A6E060000000000000023 /* WidgetSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11A6E030000000000000001 /* WidgetSnapshot.swift */; };
+		A11A6E06000000000000000F /* GuardianFaceWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = A11A6E060000000000000005 /* GuardianFaceWidgets.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -73,6 +98,7 @@
 		5F17364564AD671D9C4E6071 /* CoachContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoachContext.swift; sourceTree = "<group>"; };
 		61C6DAD673B3557FDBBEA16E /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
 		652DEF1EF18445C8502EDF7F /* FoodView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodView.swift; sourceTree = "<group>"; };
+		C8E4A17B2F90D6514A3E8B22 /* FoodTiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodTiles.swift; sourceTree = "<group>"; };
 		65D88041144E938570396755 /* AgentChatStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentChatStore.swift; sourceTree = "<group>"; };
 		66CD3FCDAE387AB767EDB649 /* AppDataStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDataStore.swift; sourceTree = "<group>"; };
 		73EA30D31FFBC8B5441AEECB /* WellnessStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WellnessStore.swift; sourceTree = "<group>"; };
@@ -100,6 +126,31 @@
 		E3F3C173FA41F0D73FAE5068 /* GuardianAngel.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GuardianAngel.entitlements; sourceTree = "<group>"; };
 		EAF434B47941CA7943D1E9EF /* GuardianAngelApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuardianAngelApp.swift; sourceTree = "<group>"; };
 		FD54CF45EBCA9468A8ACF863 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
+		A11A6E010000000000000001 /* AppUsageLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUsageLedger.swift; sourceTree = "<group>"; };
+		A11A6E010000000000000003 /* AppUsageStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppUsageStore.swift; sourceTree = "<group>"; };
+		A11A6E010000000000000005 /* ForegroundUsageSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForegroundUsageSection.swift; sourceTree = "<group>"; };
+		A11A6E070000000000000001 /* VerificationSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VerificationSection.swift; sourceTree = "<group>"; };
+		A11A6E020000000000000001 /* UsageMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UsageMonitor.swift; sourceTree = "<group>"; };
+		A11A6E020000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A11A6E020000000000000003 /* UsageMonitor.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = UsageMonitor.entitlements; sourceTree = "<group>"; };
+		A11A6E020000000000000004 /* UsageMonitor.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = UsageMonitor.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A11A6E030000000000000001 /* WidgetSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetSnapshot.swift; sourceTree = "<group>"; };
+		A11A6E030000000000000002 /* WidgetBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetBoard.swift; sourceTree = "<group>"; };
+		A11A6E040000000000000001 /* TrellisWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrellisWidget.swift; sourceTree = "<group>"; };
+		A11A6E040000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A11A6E040000000000000003 /* TrellisWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = TrellisWidget.entitlements; sourceTree = "<group>"; };
+		A11A6E040000000000000004 /* TrellisWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TrellisWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A11A6E050000000000000001 /* WatchFaceRelay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchFaceRelay.swift; sourceTree = "<group>"; };
+		A11A6E050000000000000002 /* GuardianWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuardianWatchApp.swift; sourceTree = "<group>"; };
+		A11A6E050000000000000003 /* WatchFaceScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchFaceScreen.swift; sourceTree = "<group>"; };
+		A11A6E050000000000000004 /* WatchSessionBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSessionBridge.swift; sourceTree = "<group>"; };
+		A11A6E050000000000000005 /* Watch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Watch.entitlements; sourceTree = "<group>"; };
+		A11A6E050000000000000006 /* GuardianWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GuardianWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A11A6E060000000000000001 /* FaceWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceWidgets.swift; sourceTree = "<group>"; };
+		A11A6E060000000000000002 /* FaceDials.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FaceDials.swift; sourceTree = "<group>"; };
+		A11A6E060000000000000003 /* WatchWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = WatchWidgets.entitlements; sourceTree = "<group>"; };
+		A11A6E060000000000000004 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A11A6E060000000000000005 /* GuardianFaceWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = GuardianFaceWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -108,6 +159,34 @@
 			buildActionMask = 2147483647;
 			files = (
 				1E862E9DC259A764C2F9C2FB /* Supabase in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A11A6E020000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A11A6E040000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A11A6E050000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A11A6E060000000000000008 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -191,6 +270,10 @@
 			isa = PBXGroup;
 			children = (
 				87018A991C568444D7EF68CA /* GuardianAngel.app */,
+				A11A6E020000000000000004 /* UsageMonitor.appex */,
+				A11A6E040000000000000004 /* TrellisWidget.appex */,
+				A11A6E050000000000000006 /* GuardianWatch.app */,
+				A11A6E060000000000000005 /* GuardianFaceWidgets.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -209,6 +292,7 @@
 			isa = PBXGroup;
 			children = (
 				652DEF1EF18445C8502EDF7F /* FoodView.swift */,
+				C8E4A17B2F90D6514A3E8B22 /* FoodTiles.swift */,
 			);
 			path = Food;
 			sourceTree = "<group>";
@@ -238,9 +322,13 @@
 				A7D120B36AAACB9505953820 /* HealthReading.swift */,
 				A11C7E351EE6EF73F244576C /* Models.swift */,
 				C3A91E70B4D258F1A6E04C18 /* Stake.swift */,
+				A11A6E010000000000000001 /* AppUsageLedger.swift */,
+				A11A6E010000000000000003 /* AppUsageStore.swift */,
 				B7D12F3A8E4C59A2B1C36D95 /* CategoryEngine.swift */,
 				8424493BC9990135C33B66FE /* PlaidStore.swift */,
 				73EA30D31FFBC8B5441AEECB /* WellnessStore.swift */,
+				A11A6E030000000000000001 /* WidgetSnapshot.swift */,
+				A11A6E030000000000000002 /* WidgetBoard.swift */,
 			);
 			path = Data;
 			sourceTree = "<group>";
@@ -254,6 +342,8 @@
 				D4F81C2A9E3B47C0B1A25D90 /* ActivityEditor.swift */,
 				E5A92B3C0D1E48F7A6B34C81 /* GoalEditor.swift */,
 				E5C13A92D6F47AB3C8026E3A /* StakeEditorSection.swift */,
+				A11A6E010000000000000005 /* ForegroundUsageSection.swift */,
+				A11A6E070000000000000001 /* VerificationSection.swift */,
 			);
 			path = Habits;
 			sourceTree = "<group>";
@@ -270,6 +360,10 @@
 			isa = PBXGroup;
 			children = (
 				60149E24D6DF69E1DA3C5FDB /* GuardianAngel */,
+				A11A6E02000000000000000E /* UsageMonitor */,
+				A11A6E04000000000000000E /* TrellisWidget */,
+				A11A6E05000000000000000E /* GuardianAngelWatch */,
+				A11A6E06000000000000000E /* GuardianAngelWatchWidgets */,
 				64CA28CD5F4FE27D04AEDF62 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -278,6 +372,7 @@
 			isa = PBXGroup;
 			children = (
 				EAF434B47941CA7943D1E9EF /* GuardianAngelApp.swift */,
+				A11A6E050000000000000001 /* WatchFaceRelay.swift */,
 				106AEA0E91C8BF47B9F9E5C0 /* RootView.swift */,
 				7E319D36DD8A9E2BB01AD15C /* SessionStore.swift */,
 			);
@@ -310,6 +405,48 @@
 			path = Finance;
 			sourceTree = "<group>";
 		};
+		A11A6E02000000000000000E /* UsageMonitor */ = {
+			isa = PBXGroup;
+			children = (
+				A11A6E020000000000000001 /* UsageMonitor.swift */,
+				A11A6E020000000000000002 /* Info.plist */,
+				A11A6E020000000000000003 /* UsageMonitor.entitlements */,
+			);
+			path = UsageMonitor;
+			sourceTree = "<group>";
+		};
+		A11A6E04000000000000000E /* TrellisWidget */ = {
+			isa = PBXGroup;
+			children = (
+				A11A6E040000000000000001 /* TrellisWidget.swift */,
+				A11A6E040000000000000002 /* Info.plist */,
+				A11A6E040000000000000003 /* TrellisWidget.entitlements */,
+			);
+			path = TrellisWidget;
+			sourceTree = "<group>";
+		};
+		A11A6E05000000000000000E /* GuardianAngelWatch */ = {
+			isa = PBXGroup;
+			children = (
+				A11A6E050000000000000002 /* GuardianWatchApp.swift */,
+				A11A6E050000000000000003 /* WatchFaceScreen.swift */,
+				A11A6E050000000000000004 /* WatchSessionBridge.swift */,
+				A11A6E050000000000000005 /* Watch.entitlements */,
+			);
+			path = GuardianAngelWatch;
+			sourceTree = "<group>";
+		};
+		A11A6E06000000000000000E /* GuardianAngelWatchWidgets */ = {
+			isa = PBXGroup;
+			children = (
+				A11A6E060000000000000001 /* FaceWidgets.swift */,
+				A11A6E060000000000000002 /* FaceDials.swift */,
+				A11A6E060000000000000003 /* WatchWidgets.entitlements */,
+				A11A6E060000000000000004 /* Info.plist */,
+			);
+			path = GuardianAngelWatchWidgets;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -320,10 +457,15 @@
 				885BD3BA2F5031A52F3676F4 /* Sources */,
 				1E43BA11297EE2E191CF10A8 /* Resources */,
 				D15CB61428CAF0F4ECC64367 /* Frameworks */,
+				A11A6E020000000000000010 /* Embed Foundation Extensions */,
+				A11A6E050000000000000010 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A11A6E020000000000000012 /* PBXTargetDependency */,
+				A11A6E040000000000000012 /* PBXTargetDependency */,
+				A11A6E050000000000000012 /* PBXTargetDependency */,
 			);
 			name = GuardianAngel;
 			packageProductDependencies = (
@@ -332,6 +474,74 @@
 			productName = GuardianAngel;
 			productReference = 87018A991C568444D7EF68CA /* GuardianAngel.app */;
 			productType = "com.apple.product-type.application";
+		};
+		A11A6E02000000000000000A /* UsageMonitor */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A11A6E02000000000000000B /* Build configuration list for PBXNativeTarget "UsageMonitor" */;
+			buildPhases = (
+				A11A6E020000000000000007 /* Sources */,
+				A11A6E020000000000000009 /* Resources */,
+				A11A6E020000000000000008 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = UsageMonitor;
+			productName = UsageMonitor;
+			productReference = A11A6E020000000000000004 /* UsageMonitor.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		A11A6E04000000000000000A /* TrellisWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A11A6E04000000000000000B /* Build configuration list for PBXNativeTarget "TrellisWidget" */;
+			buildPhases = (
+				A11A6E040000000000000010 /* Sources */,
+				A11A6E040000000000000009 /* Resources */,
+				A11A6E040000000000000008 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = TrellisWidget;
+			productName = TrellisWidget;
+			productReference = A11A6E040000000000000004 /* TrellisWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		A11A6E05000000000000000A /* GuardianWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A11A6E05000000000000000B /* Build configuration list for PBXNativeTarget "GuardianWatch" */;
+			buildPhases = (
+				A11A6E050000000000000007 /* Sources */,
+				A11A6E050000000000000008 /* Frameworks */,
+				A11A6E060000000000000010 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A11A6E060000000000000012 /* PBXTargetDependency */,
+			);
+			name = GuardianWatch;
+			productName = GuardianWatch;
+			productReference = A11A6E050000000000000006 /* GuardianWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A11A6E06000000000000000A /* GuardianFaceWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A11A6E06000000000000000B /* Build configuration list for PBXNativeTarget "GuardianFaceWidgets" */;
+			buildPhases = (
+				A11A6E060000000000000007 /* Sources */,
+				A11A6E060000000000000008 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = GuardianFaceWidgets;
+			productName = GuardianFaceWidgets;
+			productReference = A11A6E060000000000000005 /* GuardianFaceWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -360,6 +570,10 @@
 			projectRoot = "";
 			targets = (
 				21694EE2CC768F837E5EF55D /* GuardianAngel */,
+				A11A6E02000000000000000A /* UsageMonitor */,
+				A11A6E04000000000000000A /* TrellisWidget */,
+				A11A6E05000000000000000A /* GuardianWatch */,
+				A11A6E06000000000000000A /* GuardianFaceWidgets */,
 			);
 		};
 /* End PBXProject section */
@@ -370,6 +584,20 @@
 			buildActionMask = 2147483647;
 			files = (
 				BABB75E4F6506139A40067FE /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A11A6E020000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A11A6E040000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -400,7 +628,9 @@
 				3F7D2A91C5E84B06D9A12E44 /* FocusEngine.swift in Sources */,
 				6185BEEAE4F958E265FC9BA0 /* FinanceView.swift in Sources */,
 				149BAE7E180C2AA8671691FE /* FoodView.swift in Sources */,
+				C8E4A17B2F90D6514A3E8B21 /* FoodTiles.swift in Sources */,
 				BA96F8E1AD760EAF7867DC56 /* GuardianAngelApp.swift in Sources */,
+				A11A6E050000000000000020 /* WatchFaceRelay.swift in Sources */,
 				2E84B1D90C7A4F338B16E2A0 /* HabitNotificationStore.swift in Sources */,
 				A17A6E31011C344742C6EFCB /* HabitsView.swift in Sources */,
 				CCFD1A0E80E4B4C7076D4D28 /* HealthKitSync.swift in Sources */,
@@ -422,10 +652,148 @@
 				8200996BCF4DA1D6341CA44A /* SessionStore.swift in Sources */,
 				62937DCDF38821F7E1CE7847 /* Theme.swift in Sources */,
 				7825F07055679568A35906B0 /* WellnessStore.swift in Sources */,
+				A11A6E010000000000000002 /* AppUsageLedger.swift in Sources */,
+				A11A6E010000000000000004 /* AppUsageStore.swift in Sources */,
+				A11A6E010000000000000006 /* ForegroundUsageSection.swift in Sources */,
+				A11A6E070000000000000002 /* VerificationSection.swift in Sources */,
+				A11A6E030000000000000003 /* WidgetSnapshot.swift in Sources */,
+				A11A6E030000000000000004 /* WidgetBoard.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A11A6E020000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A11A6E020000000000000005 /* UsageMonitor.swift in Sources */,
+				A11A6E020000000000000006 /* AppUsageLedger.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A11A6E040000000000000010 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A11A6E040000000000000005 /* TrellisWidget.swift in Sources */,
+				A11A6E040000000000000006 /* WidgetSnapshot.swift in Sources */,
+				A11A6E040000000000000007 /* Theme.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A11A6E050000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A11A6E050000000000000021 /* GuardianWatchApp.swift in Sources */,
+				A11A6E050000000000000022 /* WatchFaceScreen.swift in Sources */,
+				A11A6E050000000000000023 /* WatchSessionBridge.swift in Sources */,
+				A11A6E050000000000000024 /* WidgetSnapshot.swift in Sources */,
+				A11A6E050000000000000025 /* FaceDials.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A11A6E060000000000000007 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A11A6E060000000000000021 /* FaceWidgets.swift in Sources */,
+				A11A6E060000000000000022 /* FaceDials.swift in Sources */,
+				A11A6E060000000000000023 /* WidgetSnapshot.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXContainerItemProxy section */
+		A11A6E020000000000000011 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9CFCF6930E79CA149D45D1F3 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A11A6E02000000000000000A;
+			remoteInfo = UsageMonitor;
+		};
+		A11A6E040000000000000011 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9CFCF6930E79CA149D45D1F3 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A11A6E04000000000000000A;
+			remoteInfo = TrellisWidget;
+		};
+		A11A6E050000000000000011 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9CFCF6930E79CA149D45D1F3 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A11A6E05000000000000000A;
+			remoteInfo = GuardianWatch;
+		};
+		A11A6E060000000000000011 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9CFCF6930E79CA149D45D1F3 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A11A6E06000000000000000A;
+			remoteInfo = GuardianFaceWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A11A6E020000000000000010 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A11A6E02000000000000000F /* UsageMonitor.appex in Embed Foundation Extensions */,
+				A11A6E04000000000000000F /* TrellisWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A11A6E050000000000000010 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				A11A6E05000000000000000F /* GuardianWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A11A6E060000000000000010 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A11A6E06000000000000000F /* GuardianFaceWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A11A6E020000000000000012 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A11A6E02000000000000000A /* UsageMonitor */;
+			targetProxy = A11A6E020000000000000011 /* PBXContainerItemProxy */;
+		};
+		A11A6E040000000000000012 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A11A6E04000000000000000A /* TrellisWidget */;
+			targetProxy = A11A6E040000000000000011 /* PBXContainerItemProxy */;
+		};
+		A11A6E050000000000000012 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A11A6E05000000000000000A /* GuardianWatch */;
+			targetProxy = A11A6E050000000000000011 /* PBXContainerItemProxy */;
+		};
+		A11A6E060000000000000012 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A11A6E06000000000000000A /* GuardianFaceWidgets */;
+			targetProxy = A11A6E060000000000000011 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		42443345A5F4B36DB86ACD64 /* Debug */ = {
@@ -505,7 +873,7 @@
 				ENABLE_DEBUG_DYLIB = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = GuardianAngel/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Trellis;
+				INFOPLIST_KEY_CFBundleDisplayName = "Trellis 2";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -531,7 +899,7 @@
 				ENABLE_DEBUG_DYLIB = NO;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = GuardianAngel/Resources/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = Trellis;
+				INFOPLIST_KEY_CFBundleDisplayName = "Trellis 2";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
@@ -605,6 +973,234 @@
 			};
 			name = Release;
 		};
+		A11A6E02000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = UsageMonitor/UsageMonitor.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 29U5PUZDUX;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = UsageMonitor/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.guardianangel.ios.UsageMonitor;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A11A6E02000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = UsageMonitor/UsageMonitor.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 29U5PUZDUX;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = UsageMonitor/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.guardianangel.ios.UsageMonitor;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A11A6E04000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = TrellisWidget/TrellisWidget.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 29U5PUZDUX;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TrellisWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Guardian;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.guardianangel.ios.TrellisWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A11A6E04000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = TrellisWidget/TrellisWidget.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = 29U5PUZDUX;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = TrellisWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Guardian;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.guardianangel.ios.TrellisWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A11A6E05000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_ENTITLEMENTS = GuardianAngelWatch/Watch.entitlements;
+				EXCLUDED_ARCHS = arm64_32;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 29U5PUZDUX;
+				ENABLE_DEBUG_DYLIB = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.guardianangel.ios;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				INFOPLIST_KEY_CFBundleDisplayName = Trellis;
+				PRODUCT_BUNDLE_IDENTIFIER = com.guardianangel.ios.watchkitapp;
+				PRODUCT_NAME = GuardianWatch;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		A11A6E05000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ARCHS = arm64;
+				CODE_SIGN_ENTITLEMENTS = GuardianAngelWatch/Watch.entitlements;
+				EXCLUDED_ARCHS = arm64_32;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 29U5PUZDUX;
+				ENABLE_DEBUG_DYLIB = NO;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_WKCompanionAppBundleIdentifier = com.guardianangel.ios;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				INFOPLIST_KEY_CFBundleDisplayName = Trellis;
+				PRODUCT_BUNDLE_IDENTIFIER = com.guardianangel.ios.watchkitapp;
+				PRODUCT_NAME = GuardianWatch;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+		A11A6E06000000000000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ARCHS = arm64;
+				CODE_SIGN_ENTITLEMENTS = GuardianAngelWatchWidgets/WatchWidgets.entitlements;
+				EXCLUDED_ARCHS = arm64_32;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 29U5PUZDUX;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = GuardianAngelWatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Trellis;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.guardianangel.ios.watchkitapp.widgets;
+				PRODUCT_NAME = GuardianFaceWidgets;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+		A11A6E06000000000000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				ARCHS = arm64;
+				CODE_SIGN_ENTITLEMENTS = GuardianAngelWatchWidgets/WatchWidgets.entitlements;
+				EXCLUDED_ARCHS = arm64_32;
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 29U5PUZDUX;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = GuardianAngelWatchWidgets/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Trellis;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.guardianangel.ios.watchkitapp.widgets;
+				PRODUCT_NAME = GuardianFaceWidgets;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.9;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -622,6 +1218,42 @@
 			buildConfigurations = (
 				D6E06BAF8B636DC5FF074665 /* Debug */,
 				4C95C06A4672DE05F798D2F9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A11A6E02000000000000000B /* Build configuration list for PBXNativeTarget "UsageMonitor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A11A6E02000000000000000C /* Debug */,
+				A11A6E02000000000000000D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A11A6E04000000000000000B /* Build configuration list for PBXNativeTarget "TrellisWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A11A6E04000000000000000C /* Debug */,
+				A11A6E04000000000000000D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A11A6E05000000000000000B /* Build configuration list for PBXNativeTarget "GuardianWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A11A6E05000000000000000C /* Debug */,
+				A11A6E05000000000000000D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		A11A6E06000000000000000B /* Build configuration list for PBXNativeTarget "GuardianFaceWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A11A6E06000000000000000C /* Debug */,
+				A11A6E06000000000000000D /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;

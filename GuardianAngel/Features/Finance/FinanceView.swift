@@ -17,6 +17,9 @@ struct FinanceView: View {
     @State private var expandedBudget: String?
     @State private var balancesOpen = true
     @State private var rulesOpen = true
+    @State private var summaryOpen = true
+    @State private var readOpen = true
+    @State private var budgetsOpen = true
     @State private var recentOpen = true
     @State private var recurringOpen = true
     @State private var splitEvent: LedgerRow?
@@ -31,8 +34,8 @@ struct FinanceView: View {
 
     var body: some View {
         let data = store.data
-        let period = ledger(data: data)
         let allEvents = events(data: data)
+        let period = ledger(events: allEvents, data: data)
         let spent = period.filter { !$0.isIncome }.reduce(0) { $0 + $1.amount }
         let income = period.filter(\.isIncome).reduce(0) { $0 + $1.amount }
         let budgetTotal = data.budgets.reduce(0) { $0 + $1.monthlyLimit }
@@ -51,22 +54,44 @@ struct FinanceView: View {
                 onOpenProfile: onOpenProfile
             )
             ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    summary(spent: spent, income: income, budgetTotal: budgetTotal, over: over, tiles: tiles)
+                VStack(alignment: .leading, spacing: 12) {
+                    if let error = plaid.lastError, !error.isEmpty {
+                        Text(error)
+                            .font(.system(size: 14))
+                            .foregroundStyle(Theme.coral)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(16)
+                            .instrumentCard()
+                    }
+                    summary(spent: spent, income: income, budgetTotal: budgetTotal, over: over, tiles: tiles, awaitingBank: awaitingBank)
+                        .instrumentCard()
                     readBlock(spent: spent, income: income, over: over, data: data, period: period)
+                        .instrumentCard()
                     budgetsGrid(tiles, options: options, data: data)
+                        .instrumentCard()
                     balances
+                        .instrumentCard()
                     subscriptionsBlock(subscriptions)
+                        .instrumentCard()
                     recentBlock(period: period, options: options, data: data)
+                        .instrumentCard()
                     rulesBlock(options: options, data: data)
+                        .instrumentCard()
                     bankActions
+                        .instrumentCard()
                 }
-                .padding(.bottom, 88)
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+                .padding(.bottom, 108)
             }
             .refreshable {
                 await store.refresh()
                 await plaid.refresh(api: session.api)
             }
+        }
+        .task {
+            guard plaid.isConnected, plaid.transactions.isEmpty else { return }
+            await plaid.refresh(api: session.api)
         }
         .background(Theme.bg)
         .sheet(isPresented: $showAdd) {
@@ -86,24 +111,44 @@ struct FinanceView: View {
         }
     }
 
-    private func summary(spent: Double, income: Double, budgetTotal: Double, over: Bool, tiles: [BudgetTile]) -> some View {
-        let left = abs(budgetTotal - spent)
+    private var awaitingBank: Bool {
+        plaid.isConnected && plaid.transactions.isEmpty && store.data.transactions.isEmpty
+    }
+
+    private func summary(spent: Double, income: Double, budgetTotal: Double, over: Bool, tiles: [BudgetTile], awaitingBank: Bool) -> some View {
+        let left = budgetTotal - spent
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                NightKicker(text: "Left to spend · \(monthLabel())")
-                Spacer()
-                Text("\(daysLeftInMonth()) days left")
-                    .font(.system(size: 14))
-                    .foregroundStyle(Theme.muted)
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) { summaryOpen.toggle() }
+            } label: {
+                HStack(alignment: .firstTextBaseline) {
+                    NightKicker(text: "Left to spend · \(monthLabel())")
+                    Spacer()
+                    Text("\(daysLeftInMonth()) days left")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Theme.muted)
+                    sectionChevron(summaryOpen)
+                }
             }
+            .buttonStyle(.plain)
+            if summaryOpen {
+            if awaitingBank {
+                Text(plaid.isLoading ? "Syncing…" : "—")
+                    .font(.system(size: 56, weight: .medium))
+                    .tracking(-1.5)
+                    .foregroundStyle(Theme.muted)
+                Text(plaid.isLoading ? "Pulling balances and the last 30 days from your bank." : "Bank is linked, but no transactions have arrived yet.")
+                    .font(.system(size: 15))
+                    .foregroundStyle(Theme.muted)
+            } else {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(formatDollars(left))
                     .font(.system(size: 56, weight: .medium))
                     .tracking(-1.5)
-                    .foregroundStyle(over ? Theme.coral : Theme.lime)
+                    .foregroundStyle(left < 0 ? Theme.coral : Theme.lime)
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
-                Text("of \(formatDollars(budgetTotal))")
+                Text(budgetTotal > 0 ? "of \(formatDollars(budgetTotal))" : "no budget set")
                     .font(.system(size: 15))
                     .foregroundStyle(Theme.muted)
             }
@@ -123,6 +168,8 @@ struct FinanceView: View {
             Text("spent \(formatDollars(spent)) · earned \(formatDollars(income)) · net \(formatDollars(income - spent))")
                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                 .foregroundStyle(Theme.dim)
+            }
+            }
         }
         .padding(20)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
@@ -130,10 +177,21 @@ struct FinanceView: View {
 
     private func readBlock(spent: Double, income: Double, over: Bool, data: AppData, period: [LedgerRow]) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            NightKicker(text: "Guardian read", color: Theme.lime)
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) { readOpen.toggle() }
+            } label: {
+                HStack {
+                    NightKicker(text: "Guardian read", color: Theme.lime)
+                    Spacer()
+                    sectionChevron(readOpen)
+                }
+            }
+            .buttonStyle(.plain)
+            if readOpen {
             Text(financeRead(spent: spent, income: income, over: over, data: data, period: period))
                 .font(.system(size: 15))
                 .foregroundStyle(Theme.text.opacity(0.82))
+            }
         }
         .padding(20)
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
@@ -142,7 +200,15 @@ struct FinanceView: View {
     private func budgetsGrid(_ tiles: [BudgetTile], options: [CategoryOption], data: AppData) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                NightKicker(text: "Budgets")
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) { budgetsOpen.toggle() }
+                } label: {
+                    HStack(spacing: 8) {
+                        NightKicker(text: "Category envelopes")
+                        sectionChevron(budgetsOpen)
+                    }
+                }
+                .buttonStyle(.plain)
                 Spacer()
                 Button("Manage") { showManage = true }
                     .buttonStyle(.plain)
@@ -155,20 +221,22 @@ struct FinanceView: View {
             .padding(.top, 18)
             .padding(.bottom, 10)
 
-            if tiles.isEmpty {
-                Text("No categories yet this month")
-                    .font(TypeScale.body)
-                    .foregroundStyle(Theme.muted)
-                    .padding(20)
-            } else {
-                VStack(spacing: 1) {
-                    ForEach(budgetGridRows(tiles)) { row in
-                        budgetGridRow(row, options: options, data: data)
+            if budgetsOpen {
+                if tiles.isEmpty {
+                    Text("No categories yet this month")
+                        .font(TypeScale.body)
+                        .foregroundStyle(Theme.muted)
+                        .padding(20)
+                } else {
+                    VStack(spacing: 1) {
+                        ForEach(budgetGridRows(tiles)) { row in
+                            budgetGridRow(row, options: options, data: data)
+                        }
                     }
+                    .background(Theme.hairline)
+                    .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+                    .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
                 }
-                .background(Theme.hairline)
-                .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-                .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
             }
         }
     }
@@ -504,9 +572,7 @@ struct FinanceView: View {
                     )
                 }
                 if period.isEmpty {
-                    Text(plaid.isConnected
-                         ? "Bank is linked. Transactions will show once Plaid syncs."
-                         : "Connect a bank or log a purchase to start the ledger.")
+                    Text(emptyLedgerCopy)
                         .font(TypeScale.body)
                         .foregroundStyle(Theme.muted)
                 }
@@ -515,9 +581,16 @@ struct FinanceView: View {
         .padding(20)
     }
 
+    private var emptyLedgerCopy: String {
+        if plaid.isLoading { return "Syncing your bank…" }
+        if plaid.lastError != nil { return "Bank sync didn’t finish. Pull down to try again." }
+        if plaid.isConnected { return "No posted transactions in the last 30 days." }
+        return "Connect a bank or log a purchase to start the ledger."
+    }
+
     private func events(data: AppData) -> [MoneyEvent] {
-        if plaid.isConnected {
-            return plaid.transactions.filter { !$0.pending }.map {
+        let bank: [MoneyEvent] = plaid.isConnected
+            ? plaid.transactions.filter { !$0.pending }.map {
                 MoneyEvent(
                     id: $0.id,
                     date: String($0.date.prefix(10)),
@@ -530,8 +603,8 @@ struct FinanceView: View {
                     plaidCategory: $0.category
                 )
             }
-        }
-        return data.transactions.map {
+            : []
+        let manual = data.transactions.map {
             MoneyEvent(
                 id: $0.id,
                 date: $0.date,
@@ -543,10 +616,10 @@ struct FinanceView: View {
                 isPlaid: false
             )
         }
+        return bank + manual
     }
 
-    private func ledger(data: AppData) -> [LedgerRow] {
-        let all = events(data: data)
+    private func ledger(events all: [MoneyEvent], data: AppData) -> [LedgerRow] {
         return all
             .filter { inRange($0.date, start: range.start, end: range.end) }
             .map { event in
@@ -597,15 +670,19 @@ struct FinanceView: View {
                 Text("Net balance")
                     .font(.system(size: 13))
                     .foregroundStyle(Theme.muted)
-                Text(formatDollars(net, cents: true))
+                Text(plaid.accounts.isEmpty ? "—" : formatDollars(net, cents: true))
                     .font(.system(size: 34, weight: .medium))
-                    .foregroundStyle(net < 0 ? Theme.coral : Theme.lime)
+                    .foregroundStyle(plaid.accounts.isEmpty ? Theme.muted : (net < 0 ? Theme.coral : Theme.lime))
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if balancesOpen {
-                if plaid.isConnected, !plaid.accounts.isEmpty {
+                if plaid.isConnected, plaid.accounts.isEmpty {
+                    Text(plaid.isLoading ? "Syncing balances…" : "Balances will show after the bank sync finishes.")
+                        .font(TypeScale.body)
+                        .foregroundStyle(Theme.muted)
+                } else if plaid.isConnected, !plaid.accounts.isEmpty {
                     VStack(spacing: 2) {
                         ForEach(plaid.accounts) { account in
                             HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -712,23 +789,41 @@ struct FinanceView: View {
     }
 
     private func budgetTiles(options: [CategoryOption], period: [LedgerRow], data: AppData) -> [BudgetTile] {
-        options
-            .map { option -> BudgetTile in
+        let known = options.map { option -> BudgetTile in
+            let transactions = period
+                .filter { !$0.isIncome && $0.amount(in: option.id) > 0 }
+                .sorted { $0.date > $1.date }
+            let spend = transactions.reduce(0) { $0 + $1.amount(in: option.id) }
+            let limit = data.budgets.first { $0.category == option.id }?.monthlyLimit ?? 0
+            return BudgetTile(
+                id: option.id,
+                label: option.label,
+                spend: spend,
+                limit: limit,
+                isUncategorized: option.id == SpendCategory.uncategorized.rawValue,
+                isCustom: option.isCustom,
+                transactions: transactions
+            )
+        }
+        let listed = Set(known.map(\.id))
+        let extras = data.budgets
+            .filter { $0.monthlyLimit > 0 && !listed.contains($0.category) }
+            .map { budget -> BudgetTile in
                 let transactions = period
-                    .filter { !$0.isIncome && $0.amount(in: option.id) > 0 }
+                    .filter { !$0.isIncome && $0.amount(in: budget.category) > 0 }
                     .sorted { $0.date > $1.date }
-                let spend = transactions.reduce(0) { $0 + $1.amount(in: option.id) }
-                let limit = data.budgets.first { $0.category == option.id }?.monthlyLimit ?? 0
+                let spend = transactions.reduce(0) { $0 + $1.amount(in: budget.category) }
                 return BudgetTile(
-                    id: option.id,
-                    label: option.label,
+                    id: budget.category,
+                    label: categoryLabel(budget.category, custom: data.customCategories),
                     spend: spend,
-                    limit: limit,
-                    isUncategorized: option.id == SpendCategory.uncategorized.rawValue,
-                    isCustom: option.isCustom,
+                    limit: budget.monthlyLimit,
+                    isUncategorized: false,
+                    isCustom: true,
                     transactions: transactions
                 )
             }
+        return (known + extras)
             .filter { $0.spend > 0 || $0.limit > 0 || $0.isUncategorized || $0.isCustom }
             .sorted { lhs, rhs in
                 if lhs.isUncategorized != rhs.isUncategorized { return !lhs.isUncategorized }

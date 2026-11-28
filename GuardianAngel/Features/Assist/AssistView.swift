@@ -11,38 +11,40 @@ struct AssistView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                NightKicker(text: "Ask Guardian", color: Theme.lime)
-                Spacer()
-                Button("Close") { dismiss() }
-                    .font(TypeScale.kicker)
-                    .foregroundStyle(Theme.faint)
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 18)
-            .padding(.bottom, 12)
-
-            HStack(spacing: 8) {
-                NightKicker(text: "Analyze")
-                ForEach([7, 30, 90], id: \.self) { days in
-                    NightChip(label: "\(days) days", on: chat.analysisDays == days) {
-                        chat.analysisDays = days
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    NightKicker(text: "Intelligence // realtime synthesis", color: Theme.lime)
+                    Spacer()
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.muted)
+                            .frame(width: 32, height: 32)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close")
+                }
+                Text("Guardian Coach")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(Theme.text)
+                Text(calendar.isConnected
+                     ? "Last \(chat.analysisDays) days · \(calendar.selectedCalendars.isEmpty ? "calendar on" : "\(calendar.selectedCalendars.count) calendar\(calendar.selectedCalendars.count == 1 ? "" : "s")")"
+                     : "Last \(chat.analysisDays) days · connect calendar in Profile")
+                    .font(.system(size: 11, weight: .medium, design: .monospaced))
+                    .foregroundStyle(Theme.muted)
+                HStack(spacing: 8) {
+                    ForEach([7, 30, 90], id: \.self) { days in
+                        NightChip(label: "\(days)d", on: chat.analysisDays == days) {
+                            chat.analysisDays = days
+                        }
                     }
                 }
-                Spacer()
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 10)
-            .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
-
-            Text(calendar.isConnected
-                 ? "Last \(chat.analysisDays) days · \(calendar.selectedCalendars.isEmpty ? "calendar on" : "\(calendar.selectedCalendars.count) calendar\(calendar.selectedCalendars.count == 1 ? "" : "s")")"
-                 : "Last \(chat.analysisDays) days · connect calendar in Profile")
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(Theme.dim)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20)
-                .padding(.vertical, 8)
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            .padding(.bottom, 12)
 
             if let error = chat.error {
                 Text(error)
@@ -57,17 +59,23 @@ struct AssistView: View {
                     LazyVStack(alignment: .leading, spacing: 14) {
                         if chat.messages.count <= 1 {
                             VStack(alignment: .leading, spacing: 8) {
-                                NightKicker(text: "Try saying")
-                    ForEach(["Plan my day", "Plan tomorrow", "Break my goal into weekly goals", "How is my spending looking?", "Log oatmeal for breakfast"], id: \.self) { prompt in
+                                NightKicker(text: "Suggested queries")
+                                ForEach(Array(["Why is spending outrunning income?", "Plan my day", "How is my spending looking?", "Log oatmeal for breakfast"].enumerated()), id: \.offset) { index, prompt in
                                     Button {
                                         Task { await send(prompt) }
                                     } label: {
-                                        Text(prompt)
-                                            .font(.system(size: 14))
-                                            .foregroundStyle(Theme.text)
-                                            .padding(.horizontal, 12)
-                                            .padding(.vertical, 8)
-                                            .overlay { Rectangle().stroke(Theme.hairlineStrong, lineWidth: 1) }
+                                        HStack(alignment: .top, spacing: 8) {
+                                            Text(String(format: "%02d", index + 1))
+                                                .font(.system(size: 11, weight: .bold, design: .monospaced))
+                                                .foregroundStyle(Theme.lime)
+                                            Text(prompt)
+                                                .font(.system(size: 14))
+                                                .foregroundStyle(Theme.text)
+                                                .multilineTextAlignment(.leading)
+                                            Spacer(minLength: 0)
+                                        }
+                                        .padding(12)
+                                        .instrumentCard()
                                     }
                                     .buttonStyle(.plain)
                                 }
@@ -101,20 +109,24 @@ struct AssistView: View {
             }
 
             HStack(alignment: .bottom, spacing: 10) {
-                TextField("Ask about spending, meals, or today…", text: bindDraft, axis: .vertical)
+                TextField("Ask Guardian anything about your data", text: bindDraft, axis: .vertical)
                     .lineLimit(1 ... 5)
                     .padding(12)
-                    .background(Theme.fill)
+                    .background(Color(red: 19 / 255, green: 18 / 255, blue: 14 / 255))
                     .foregroundStyle(Theme.text)
                     .tint(Theme.lime)
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8).stroke(Theme.text.opacity(0.15), lineWidth: 1)
+                    }
                 Button {
                     Task { await send(chat.draft) }
                 } label: {
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(Theme.bg)
-                        .frame(width: 36, height: 36)
-                        .background(Circle().fill(canSend ? Theme.lime : Theme.fill))
+                        .frame(width: 40, height: 40)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(canSend ? Theme.lime : Theme.fill))
                 }
                 .buttonStyle(.plain)
                 .disabled(!canSend)
@@ -122,6 +134,12 @@ struct AssistView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .overlay(alignment: .top) { Rectangle().fill(Theme.hairline).frame(height: 1) }
+            Text("End-to-end link through your signed-in session")
+                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                .textCase(.uppercase)
+                .foregroundStyle(Theme.dim)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 8)
         }
         .background(Theme.bg)
         .preferredColorScheme(.dark)
@@ -162,11 +180,16 @@ struct AssistView: View {
         let mine = message.role == "user"
         VStack(alignment: mine ? .trailing : .leading, spacing: 8) {
             Text(message.text)
-                .font(.system(size: 16))
-                .foregroundStyle(mine ? Theme.bg : Theme.text)
+                .font(.system(size: 15))
+                .foregroundStyle(Theme.text)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .background(mine ? Theme.lime : Theme.fill)
+                .background(mine ? Theme.fill : Theme.bgRaised)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(mine ? Theme.hairline : Theme.lime.opacity(0.45), lineWidth: 1)
+                }
                 .frame(maxWidth: 320, alignment: mine ? .trailing : .leading)
 
             if let date = message.planDate {
